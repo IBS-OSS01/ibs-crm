@@ -64,6 +64,11 @@ export function suggestEntry(line, ctx) {
   const bankName = String((ctx.banks || []).find(b => b.id === ctx.thisBankId)?.name || '').toLowerCase()
   const myFd = (ctx.fds || []).find(f => f.linkedBankId && f.linkedBankId === ctx.thisBankId) || (bankName && (ctx.fds || []).find(f => String(f.name || '').toLowerCase().includes(bankName.split(/\s+/)[0]))) || null
   if (myFd && /FIXED\s+DEPOSIT\s+TRANSFA?R|FD\s+TRANSFA?R/i.test(d)) return out({ kind: 'contra', otherBankId: myFd.id, reason: isCredit ? `Sweep-in from ${myFd.name}` : `Sweep-out to ${myFd.name}` })
+  // 0c. the bank opens a new sweep deposit (…051, …061) whenever it sweeps: a sweep / sweep interest narrative that names an account number not yet registered still belongs to this bank's fixed deposit
+  if (myFd && /SWEEP-?IN|SWEEP-?OUT|\bSWCR\b/i.test(d) && /\d{9,}/.test(d)) {
+    if (isCredit && /INT\.?\s*ON|INTEREST/i.test(d)) return out({ accountCode: '4910', reason: `Interest on ${myFd.name}` })
+    return out({ kind: 'contra', otherBankId: myFd.id, reason: isCredit ? `Sweep-in from ${myFd.name}` : `Sweep-out to ${myFd.name}` })
+  }
   if (isCredit && /INTEREST\s+ON\s+(FD|FIXED)|FD\s+INTEREST/i.test(d)) return out({ accountCode: '4910', reason: 'Interest on fixed deposit' })
   // 1. money moving between our own accounts → contra
   if (/UDISHTHA INNOVATIONS/i.test(d)) {
