@@ -13,6 +13,7 @@ const NEW_VENDORS = [
   { name: 'Qatar Airways Group (Q.C.S.C.)', gstin: '27AAAFQ0156F1ZL', pan: 'AAAFQ0156F' },
   { name: 'AIR INDIA LIMITED', gstin: '27AACCN6194P1ZP', pan: 'AACCN6194P' },
   { name: 'SUYOG ENTERPRISES', gstin: '27AHKPB5944M1ZY', pan: 'AHKPB5944M', address: 'Shop No.7, Sr.No.56/3, Samarth Complex, Near State Bank Of India, Samarth Nagar, Pune - 411041', email: 'sales.suyogenterprises@gmail.com', phone: '+91-8983051299', city: 'Pune', pincode: '411041' },
+  { name: 'MAATHA INDUSTRIES', gstin: '29ADRPR6984Q1ZX', pan: 'ADRPR6984Q' },
 ]
 // [vendor, bill no, date, gstin, [account, description, rate, gst%, hsn], Zoho total]
 const BILLS = [
@@ -31,6 +32,8 @@ const BILLS = [
   ['TRUE VALUE IT SOLUTIONS', 'tvis/26-27/32', '2026-09-22', '06AAPFT7261B2Z2', [['5135', 'Laptop', 25700, 18, '84713010'], ['5135', 'BITGUARD TOTAL SECURITY MAX 1 YEAR', 750, 18, '85238020'], ['5120', 'Transportation', 2000, 0, '']], 33211],
   ['TRUE VALUE IT SOLUTIONS', 'TVIS/26-27/33', '2026-09-22', '06AAPFT7261B2Z2', [['5135', 'Laptop', 25700, 18, '84713010'], ['5135', 'BITGUARD TOTAL SECURITY MAX 1 YEAR', 750, 18, '85238020'], ['5120', 'Transportation', 2000, 0, '']], 33211],
   ['THE HONGKONG & SHANGHAI BANKING CORPORATION LTD', '5834764', '2026-09-13', '27AAACT2786P1ZN', [['5170', 'Bank fee', 11, 18, '']], 12.98],
+  // Zoho books these four items to Inventory Asset; here stock purchases go to 5000 with no stock-item link (as on UIPL/PUR/26-27/061)
+  ['MAATHA INDUSTRIES', '23236', '2026-10-27', '29ADRPR6984Q1ZX', [['5000', 'UX1 clip Box - Conveyor belt PVC (3 × ₹5,701)', 17103, 18, '39269010'], ['5000', 'Clipper Connecting Coil - Conveyor Belt PVC', 5901, 18, '39269010'], ['5000', 'Clippers Facestrip UX1 1500mmW - conveyor belt PVC', 13831, 18, '39269010'], ['5000', 'Clipper Lacer Roller 1500mmW RL60 - conveyor belt PVC', 123739, 18, '39269010'], ['5120', 'Transportation charges', 2000, 18, '996749']], 191837],
 ]
 const SEARCH = (s) => String(s || '').trim().toLowerCase()
 
@@ -102,15 +105,33 @@ export function buildZohoSync(raw) {
 
   // ── vendor payments
   const payTo = (vendorName, billRef, amount, date, b, no) => ({ vendorName, billRef, amount, date, b, no })
-  const pays = [payTo('TRUE VALUE IT SOLUTIONS', 'tvis/26-27/32', 33211, '2026-10-13', yes, 267), payTo('TRUE VALUE IT SOLUTIONS', 'TVIS/26-27/33', 33211, '2026-10-13', yes, 266)]
+  const pays = [payTo('TRUE VALUE IT SOLUTIONS', 'tvis/26-27/32', 33211, '2026-10-13', yes, 267), payTo('TRUE VALUE IT SOLUTIONS', 'TVIS/26-27/33', 33211, '2026-10-13', yes, 266),
+    payTo('MAATHA INDUSTRIES', '23236', 191837, '2026-10-28', hsbc, 272)]
   for (const p of pays) {
     if (!billKeys[p.billRef]) continue                                                      // the bill exists already: then so does its payment history
     const v = vend(p.vendorName)
     out.push({ key: 'zpay' + p.no, group: G + ' — vendor payments', kind: 'create', amount: p.amount, title: `${p.date} · ${p.vendorName} · Zoho payment ${p.no}`,
       detail: `Paid through ${p.b?.name || 'Yes Bank'} against bill ${p.billRef} — match with the statement line when it is uploaded.`,
-      allocFromBills: [{ bill: billKeys[p.billRef], amount: p.amount }],
+      allocFromBills: [{ bill: billKeys[p.billRef], amount: p.amount }], vendorKey: v ? '' : newVendorKey[p.vendorName],
       data: { voucherType: 'payment', company: 'UIPL', date: p.date, refNumber: '', narration: `Zoho Books payment ${p.no} for bill ${p.billRef}`, partyType: 'vendor', partyId: v?.id || '', partyName: p.vendorName, partyAmount: p.amount, allocations: [],
         accountLines: [], bankAccountCode: '1100', bankAccountId: p.b?.id || '', amount: p.amount, currency: 'INR', fxRate: 1, bankAmountInr: null, onAccountFc: 0, tds: { applicable: false }, paymentMode: 'Bank Transfer' } })
+  }
+  // Sun Fibres payment 273 (bill 25/AUG/26-27 = UIPL/PUR/26-27/040) and Suyog advance 275 (no bill yet; PO/26-27/00008) — both through Yes Bank, from the Zoho scan after 26 Oct
+  const alreadyPaid = (name, amount) => vouchers.some(v => v.voucherType === 'payment' && SEARCH(v.partyName).includes(SEARCH(name)) && Math.abs(num(v.amount) - amount) < 0.5)
+  const sunBill = bills.find(b => SEARCH(b.refNumber) === '25/aug/26-27' && SEARCH(b.partyName).includes('sun fibre'))
+  if (sunBill && !alreadyPaid('sun fibre', 460200)) {
+    out.push({ key: 'zpay273', group: G + ' — vendor payments', kind: 'create', amount: 460200, title: `2026-10-30 · ${sunBill.partyName} · Zoho payment 273`,
+      detail: `Paid through Yes Bank against bill 25/AUG/26-27 (${sunBill.voucherNumber}) — match with the Yes Bank statement line of 30 Oct (IMPS) in Bank Recon.`,
+      data: { voucherType: 'payment', company: 'UIPL', date: '2026-10-30', refNumber: '', narration: 'Zoho Books payment 273 for bill 25/AUG/26-27', partyType: 'vendor', partyId: sunBill.partyId, partyName: sunBill.partyName, partyAmount: 460200,
+        allocations: [{ billKey: 'purchase:' + sunBill.id, docNumber: sunBill.voucherNumber, amount: 460200 }], accountLines: [], bankAccountCode: '1100', bankAccountId: yes?.id || '', amount: 460200, currency: 'INR', fxRate: 1, bankAmountInr: null, onAccountFc: 0, tds: { applicable: false }, paymentMode: 'Bank Transfer' } })
+  }
+  if (!alreadyPaid('suyog', 177407)) {
+    const sv = vend('SUYOG ENTERPRISES')
+    out.push({ key: 'zpay275', group: G + ' — vendor payments', kind: 'create', amount: 177407, title: '2026-10-27 · SUYOG ENTERPRISES · Zoho payment 275',
+      detail: 'Advance paid through Yes Bank with no bill yet (Zoho dates it 27 Oct; the Yes Bank statement line is 23 Oct, IMPS) — match in Bank Recon; the bill is set against it when it arrives.',
+      vendorKey: sv ? '' : newVendorKey['SUYOG ENTERPRISES'],
+      data: { voucherType: 'payment', company: 'UIPL', date: '2026-10-27', refNumber: '', narration: 'Zoho Books payment 275 — advance to Suyog Enterprises', partyType: 'vendor', partyId: sv?.id || '', partyName: 'SUYOG ENTERPRISES', partyAmount: 177407,
+        allocations: [], accountLines: [], bankAccountCode: '1100', bankAccountId: yes?.id || '', amount: 177407, currency: 'INR', fxRate: 1, bankAmountInr: null, onAccountFc: 0, tds: { applicable: false }, paymentMode: 'Bank Transfer' } })
   }
   // Onsurity: the ₹4,319 paid on 5 Sep settles the September bill; the August bill (shown as "86") is Zoho's INV202608919888, paid ₹1,454 on 4 Aug through Yes Bank
   const p52 = byNo['UIPL/PAY/26-27/052'], onsurityNew = billKeys['INV202609940169']
