@@ -10,9 +10,11 @@ import FinanceApp from '../../apps/finance/FinanceApp.jsx'
 import SalesEngApp from '../../apps/saleseng/SalesEngApp.jsx'
 import TaskQuickAdd from '../tasks/TaskQuickAdd.jsx'
 import { APP_VERSION_LABEL } from '../../version'
+import { useBrand } from '../../lib/brand.js'
 
 export default function Layout() {
   const { user, userProfile, logout } = useAuth()
+  const brand = useBrand()
   const navigate = useNavigate()
   const location = useLocation()
   const [installPrompt, setInstallPrompt] = useState(window._pwaInstallPrompt || null)
@@ -102,9 +104,12 @@ export default function Layout() {
       <div className="min-h-screen bg-slate-50">
         {/* Top bar */}
         <div className="bg-shell text-white px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="font-bold text-base leading-tight tracking-tight">India Business Suite</p>
-            <p className="text-xs text-slate-400">{userProfile?.name || user.email}</p>
+          <div className="flex items-center gap-3">
+            {brand.logoDataUrl && <img src={brand.logoDataUrl} alt="" className="h-9 w-9 rounded-lg bg-white object-contain p-0.5" />}
+            <div>
+              <p className="font-bold text-base leading-tight tracking-tight">{brand.companyShort || brand.productName}</p>
+              <p className="text-xs text-slate-400">{userProfile?.name || user.email}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {installPrompt && !installed && (

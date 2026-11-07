@@ -62,10 +62,20 @@ export async function updateVoucher(id, before, data, { user, profile, lockedUpT
   assertNotLocked(data.date, lockedUpTo)
   if (before.status === 'cancelled') throw new VoucherError('A cancelled voucher cannot be edited.')
   const { id: _i, voucherNumber: _n, voucherType: _t, company: _c, createdAt: _ca, createdBy: _cb, createdByName: _cbn, status: _s, revision: _r, history: _h, ...editable } = data
-  await updateDoc(doc(db, 'finance_vouchers', id), clean({
-    ...editable, revision: (before.revision || 1) + 1,
-    updatedAt: new Date().toISOString(), updatedBy: user?.uid || '', updatedByName: actor(user, profile).byName,
-  }))
+  // Checked against the stored voucher inside the save: if someone else edited or cancelled it after this screen loaded it, nothing is
+  // overwritten — the person is told to reopen the voucher and look at what changed.
+  const ref = doc(db, 'finance_vouchers', id)
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new VoucherError('This voucher no longer exists — it may have been deleted by someone else.')
+    const cur = snap.data()
+    if (cur.status === 'cancelled') throw new VoucherError('A cancelled voucher cannot be edited. (Someone cancelled it after you opened it.)')
+    if ((cur.revision || 1) !== (before.revision || 1)) throw new VoucherError(`${before.voucherNumber || 'This voucher'} was changed by ${cur.updatedByName || 'someone else'} while you were editing it. Nothing was saved — close and reopen it to see their changes, then make your edit again.`)
+    tx.update(ref, clean({
+      ...editable, revision: (cur.revision || 1) + 1,
+      updatedAt: new Date().toISOString(), updatedBy: user?.uid || '', updatedByName: actor(user, profile).byName,
+    }))
+  })
   invalidateFinanceCache()
   await audit({
     ...actor(user, profile), action: 'edit', voucherId: id, voucherNumber: before.voucherNumber, voucherType: before.voucherType,
@@ -77,8 +87,13 @@ export async function updateVoucher(id, before, data, { user, profile, lockedUpT
 export async function cancelVoucher(id, voucher, reason, { user, profile, lockedUpTo } = {}) {
   assertNotLocked(voucher.date, lockedUpTo)
   if (!reason || !reason.trim()) throw new VoucherError('A reason is required to cancel a voucher.')
-  await updateDoc(doc(db, 'finance_vouchers', id), {
-    status: 'cancelled', cancelReason: reason.trim(), cancelledAt: new Date().toISOString(), cancelledBy: user?.uid || '', cancelledByName: actor(user, profile).byName,
+  const ref = doc(db, 'finance_vouchers', id)
+  await runTransaction(db, async (tx) => {                 // two people cancelling the same voucher: the second one is told, not double-logged
+    const snap = await tx.get(ref)
+    if (snap.exists() && snap.data().status === 'cancelled') throw new VoucherError('This voucher is already cancelled.')
+    tx.update(ref, {
+      status: 'cancelled', cancelReason: reason.trim(), cancelledAt: new Date().toISOString(), cancelledBy: user?.uid || '', cancelledByName: actor(user, profile).byName,
+    })
   })
   invalidateFinanceCache()
   await audit({ ...actor(user, profile), action: 'cancel', voucherId: id, voucherNumber: voucher.voucherNumber, voucherType: voucher.voucherType, company: voucher.company, date: voucher.date, reason: reason.trim() })

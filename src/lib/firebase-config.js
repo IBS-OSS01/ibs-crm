@@ -1,15 +1,17 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 
-// Hardcoded for production - uipl-erp project
+// Sign-in project. Set the VITE_FIREBASE_* values in .env.production for another company; the values after || are this
+// installation's own project and are blanked out of the customer package by scripts/make-customer-package.mjs.
+const env = (import.meta.env) || {}
 const firebaseConfig = {
-  apiKey: "AIzaSyAIuHxHqKVbmBBUlaNk-MBrrv-A9StwsGk",
-  authDomain: "uipl-erp.firebaseapp.com",
-  projectId: "uipl-erp",
-  storageBucket: "uipl-erp.firebasestorage.app",
-  messagingSenderId: "740948541037",
-  appId: "1:740948541037:web:5e6db70b7b825ef918c964",
-  measurementId: "G-F4WM8MLZW2"
+  apiKey: env.VITE_FIREBASE_API_KEY || "AIzaSyAIuHxHqKVbmBBUlaNk-MBrrv-A9StwsGk",
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "uipl-erp.firebaseapp.com",
+  projectId: env.VITE_FIREBASE_PROJECT_ID || "uipl-erp",
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "uipl-erp.firebasestorage.app",
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "740948541037",
+  appId: env.VITE_FIREBASE_APP_ID || "1:740948541037:web:5e6db70b7b825ef918c964",
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || "G-F4WM8MLZW2"
 }
 
 const app = initializeApp(firebaseConfig)

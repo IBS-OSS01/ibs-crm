@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { collection, getDocs, addDoc, updateDoc, doc, getDoc, getCachedSnap } from '../../../lib/cachedFirestore'
+import { collection, getDocs, addDoc, updateDoc, doc, getDoc, getCachedSnap, numbered } from '../../../lib/cachedFirestore'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
@@ -258,17 +258,18 @@ export default function Invoices() {
     finally { setLoading(false) }
   }
 
-  const getNextInvoiceNumber = async (company, typeCode) => {
+  // The number itself is handed out by the shared counter when the document is saved (so two people can't get the same one);
+  // the highest number already in the data only sets where a series that predates the counter carries on from.
+  const invoiceSeries = async (company, typeCode) => {
     const fy = getFY()
     const prefix = `${company}/${typeCode}/${fy}/`
     const snap = await getCachedSnap('finance_invoices')
-    const nums = []
+    let max = 0
     snap.forEach(d => {
       const n = d.data().invoiceNumber || ''
-      if (n.startsWith(prefix)) nums.push(parseInt(n.replace(prefix, '')) || 0)
+      if (n.startsWith(prefix)) max = Math.max(max, parseInt(n.replace(prefix, '')) || 0)
     })
-    const next = nums.length > 0 ? Math.max(...nums) + 1 : 1
-    return `${prefix}${String(next).padStart(3, '0')}`
+    return { floor: max + 1, counterId: `inv_${company}_${typeCode}_${fy}`, format: (n) => `${prefix}${String(n).padStart(3, '0')}` }
   }
 
   const handleCompanyChange = (co) => {
@@ -326,7 +327,7 @@ export default function Invoices() {
       const seller = sellers[form.company] || {}
       const prev = editingId ? invoices.find(i => i.id === editingId) : null
       if (prev) { const lk = await getBooksLockDate(prev.company); assertNotLocked(prev.invoiceDate, lk); assertNotLocked(form.invoiceDate, lk) }
-      const invoiceNumber = prev ? prev.invoiceNumber : await getNextInvoiceNumber(form.company, form.invoiceType)
+      const invoiceNumber = prev ? prev.invoiceNumber : ''             // a new document gets its number inside the save below
       const expNoTax = form.isExport && form.exportType === 'WOPAY'
       const applyGstNow = form.applyGst && !expNoTax
       const posCode = form.isExport && !expNoTax ? '96' : form.posStateCode
@@ -360,8 +361,14 @@ export default function Invoices() {
         setInvoices(list => list.map(i => i.id === editingId ? { ...i, ...body } : i))
         addDoc(collection(db, 'finance_audit_log'), JSON.parse(JSON.stringify({ at: new Date().toISOString(), by: user.uid, byName: userProfile?.name || user.email || '', action: 'edit', voucherType: 'invoice', voucherNumber: prev.invoiceNumber, company: prev.company, date: form.invoiceDate, amount: total, before: JSON.stringify(prev).slice(0, 20000) }))).catch(() => {})
       } else {
-        const ref = await addDoc(collection(db, 'finance_invoices'), payload)
-        setInvoices(list => [{ id: ref.id, ...payload }, ...list])
+        const series = await invoiceSeries(form.company, form.invoiceType)
+        const ref = doc(collection(db, 'finance_invoices'))
+        const number = await numbered(series.counterId, series.floor, (n, tx) => {
+          const num = series.format(n)
+          tx.set(ref, { ...payload, invoiceNumber: num })
+          return num
+        })
+        setInvoices(list => [{ id: ref.id, ...payload, invoiceNumber: number }, ...list])
       }
       invalidateFinanceCache(); fd.reload()
       setEditingId(''); setView('list')
@@ -395,19 +402,31 @@ export default function Invoices() {
   const createFromOrder = async (so, { qtys, date, dueDate, terms, note }) => {
     const sel = sellers[so.company] || {}
     const calc = invoiceFromOrder(so, qtys, { sellerStateCode: sel.stateCode })
-    const items = applyInvoicing(so, qtys)                                  // refuses more than what is left
+    applyInvoicing(so, qtys)                                                // early check on what this screen shows: refuses more than what is left
     const lk = await getBooksLockDate(so.company); assertNotLocked(date, lk)
-    const number = await getNextInvoiceNumber(so.company, 'TI')
-    const { id: _a, invoiceNumber: _b, status: _c, createdAt: _d, createdBy: _e, updatedAt: _f, updatedBy: _g, invoiceLinks: _h, items: _i, expectedShipment: _j, zohoOrderId: _k, source: _l, ...rest } = so
-    const body = JSON.parse(JSON.stringify({ ...rest, invoiceType: 'TI', invoiceNumber: number, invoiceDate: date, dueDate, terms, items: calc.items, subTotal: calc.subTotal, gstLines: calc.gstLines, roundOff: calc.roundOff, total: calc.total,
-      applyGst: calc.applyGst, totalInWords: amountInWords(calc.total), notes: [note, 'Against sales order ' + so.invoiceNumber, so.notes].filter(Boolean).join(' · '), status: 'draft', sourceOrderId: so.id, sourceOrderNumber: so.invoiceNumber, createdBy: user.uid, createdAt: new Date().toISOString() }))
-    const ref = await addDoc(collection(db, 'finance_invoices'), body)
-    const links = [...(so.invoiceLinks || []), { id: ref.id, number, date, total: calc.total, note }]
-    const patch = { items, invoiceLinks: links, status: orderProgress({ ...so, items }).state === 'invoiced' ? 'invoiced' : 'partial' }
-    await updateDoc(doc(db, 'finance_invoices', so.id), JSON.parse(JSON.stringify(patch)))
+    const series = await invoiceSeries(so.company, 'TI')
+    const soRef = doc(db, 'finance_invoices', so.id)
+    const ref = doc(collection(db, 'finance_invoices'))
+    // The order is read again inside the save: if someone else invoiced part of it meanwhile, the quantities are worked out from what is
+    // really left (and refused if too much is asked), the number comes from the shared counter, and invoice + order change together.
+    const { number, calc: made, body, patch } = await numbered(series.counterId, series.floor, async (n, tx) => {
+      const snap = await tx.get(soRef)
+      if (!snap.exists()) throw new Error('This sales order no longer exists.')
+      const cur = { id: so.id, ...snap.data() }
+      const calc = invoiceFromOrder(cur, qtys, { sellerStateCode: sel.stateCode })
+      const items = applyInvoicing(cur, qtys)
+      const number = series.format(n)
+      const { id: _a, invoiceNumber: _b, status: _c, createdAt: _d, createdBy: _e, updatedAt: _f, updatedBy: _g, invoiceLinks: _h, items: _i, expectedShipment: _j, zohoOrderId: _k, source: _l, ...rest } = cur
+      const body = JSON.parse(JSON.stringify({ ...rest, invoiceType: 'TI', invoiceNumber: number, invoiceDate: date, dueDate, terms, items: calc.items, subTotal: calc.subTotal, gstLines: calc.gstLines, roundOff: calc.roundOff, total: calc.total,
+        applyGst: calc.applyGst, totalInWords: amountInWords(calc.total), notes: [note, 'Against sales order ' + cur.invoiceNumber, cur.notes].filter(Boolean).join(' · '), status: 'draft', sourceOrderId: so.id, sourceOrderNumber: cur.invoiceNumber, createdBy: user.uid, createdAt: new Date().toISOString() }))
+      const links = [...(cur.invoiceLinks || []), { id: ref.id, number, date, total: calc.total, note }]
+      const patch = { items, invoiceLinks: links, status: orderProgress({ ...cur, items }).state === 'invoiced' ? 'invoiced' : 'partial' }
+      tx.set(ref, body); tx.update(soRef, patch)
+      return { number, calc, body, patch }
+    })
     setInvoices(list => [{ id: ref.id, ...body }, ...list.map(i => i.id === so.id ? { ...i, ...patch } : i)])
     invalidateFinanceCache(); fd.reload(); setConvertFor(null)
-    alert('Invoice ' + number + ' created (₹' + calc.total.toLocaleString('en-IN', { minimumFractionDigits: 2 }) + ') against ' + so.invoiceNumber + '. See it in the Sales invoices tab.')
+    alert('Invoice ' + number + ' created (₹' + made.total.toLocaleString('en-IN', { minimumFractionDigits: 2 }) + ') against ' + so.invoiceNumber + '. See it in the Sales invoices tab.')
   }
   // close an order: whatever is not yet invoiced is cancelled
   const closeOrder = async (so) => {
@@ -543,7 +562,7 @@ export default function Invoices() {
             {form.applyGst && form.posStateCode && seller.stateCode && <span className={`ml-3 text-xs font-medium ${form.posStateCode === seller.stateCode ? 'text-green-700' : 'text-orange-700'}`}>{form.posStateCode === seller.stateCode ? '✓ Intra-state → CGST + SGST' : '↗ Inter-state → IGST'}</span>}
           </FRow>
           <FRow label="Location" hint={`Source of Supply: ${seller.state || '—'}${seller.stateCode ? ` (${seller.stateCode})` : ''}${seller.gstin ? ' · GSTIN ' + seller.gstin : ''}`}>
-            <div className="max-w-sm px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700">{seller.legalName ? 'Pune HQ' : (seller.city || form.company)}</div>
+            <div className="max-w-sm px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700">{seller.city ? `${seller.city} HQ` : form.company}</div>
           </FRow>
         </div>
 

@@ -32,12 +32,14 @@
  * After creating both templates, paste the IDs below:
  */
 
-const EMAILJS_PUBLIC_KEY      = '3uqAo5easMGfnJi78'
-const EMAILJS_SERVICE_ID      = 'service_nanuhzc'
+import { BRAND } from './brandConfig.js'
+
+const EMAILJS_PUBLIC_KEY      = BRAND.emailjs.publicKey
+const EMAILJS_SERVICE_ID      = BRAND.emailjs.serviceId
 const TEMPLATE_PROJ_ASSIGNED  = 'YOUR_PROJECT_ASSIGNED_TEMPLATE_ID'   // ← fill this
 const TEMPLATE_PROJ_REMINDER  = 'YOUR_PROJECT_REMINDER_TEMPLATE_ID'   // ← fill this
 
-const APP_URL = 'https://uipl-erp.web.app'
+const APP_URL = BRAND.appUrl
 
 let _init = false
 async function getEJS() {
@@ -47,7 +49,7 @@ async function getEJS() {
 }
 
 function configured(tmpl) {
-  return tmpl && !tmpl.startsWith('YOUR_') && EMAILJS_SERVICE_ID !== 'YOUR_SERVICE_ID'
+  return tmpl && !tmpl.startsWith('YOUR_') && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID
 }
 
 /**

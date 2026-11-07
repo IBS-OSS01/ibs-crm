@@ -1,7 +1,7 @@
 import { useFinanceData } from '../hooks/useFinanceData.js'
 import { ProjectBudgetNotice } from '../components/formShared.jsx'
 import React, { useState, useEffect } from 'react'
-import { collection, getDocs, addDoc, doc, deleteDoc, getCachedSnap } from '../../../lib/cachedFirestore'
+import { collection, getDocs, addDoc, doc, deleteDoc, getCachedSnap, numbered } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
@@ -54,17 +54,18 @@ export default function JournalEntries() {
   const updateLine = (idx, field, val) =>
     setLines(prev => prev.map((l, i) => i === idx ? { ...l, [field]: val } : l))
 
-  const getNextJENumber = async (company) => {
+  // The number is handed out by the shared counter inside the save (see numbered); the highest number already in the data only sets
+  // where a series that predates the counter carries on from.
+  const jeSeries = async (company) => {
     const fy = getFY()
     const prefix = `JE/${company}/${fy}/`
     const snap = await getCachedSnap('finance_journal_entries')
-    const nums = []
+    let max = 0
     snap.forEach(d => {
       const n = d.data().reference || ''
-      if (n.startsWith(prefix)) nums.push(parseInt(n.replace(prefix, '')) || 0)
+      if (n.startsWith(prefix)) max = Math.max(max, parseInt(n.replace(prefix, '')) || 0)
     })
-    const next = nums.length > 0 ? Math.max(...nums) + 1 : 1
-    return `${prefix}${String(next).padStart(3, '0')}`
+    return { floor: max + 1, counterId: `je_${company}_${fy}`, format: (n) => `${prefix}${String(n).padStart(3, '0')}` }
   }
 
   const totalDebit = lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
@@ -82,9 +83,7 @@ export default function JournalEntries() {
 
     setSaving(true)
     try {
-      const reference = await getNextJENumber(form.company)
       const payload = {
-        reference,
         date: form.date,
         company: form.company,
         memo: form.memo,
@@ -105,8 +104,10 @@ export default function JournalEntries() {
         createdBy: user.uid,
         createdAt: new Date().toISOString(),
       }
-      const ref = await addDoc(collection(db, 'finance_journal_entries'), payload)
-      setEntries(prev => [{ id: ref.id, ...payload }, ...prev])
+      const series = await jeSeries(form.company)
+      const ref = doc(collection(db, 'finance_journal_entries'))
+      const reference = await numbered(series.counterId, series.floor, (n, tx) => { const r = series.format(n); tx.set(ref, { reference: r, ...payload }); return r })
+      setEntries(prev => [{ id: ref.id, reference, ...payload }, ...prev])
       setShowForm(false)
       resetForm()
       setSuccess(`Journal entry ${reference} posted.`)

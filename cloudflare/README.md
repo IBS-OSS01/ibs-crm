@@ -8,7 +8,8 @@ only the documents move. Free limits (Cloudflare): D1 5 M rows read / 100 k writ
 - `src/rules.js` — who may read/write what (port of `firestore.rules`)
 - `src/auth.js` — checks the Firebase ID token the app sends
 - `src/docops.js` — how a write changes a document (merge, increment, server time, dotted paths)
-- `schema.sql` — two tables: `docs` (every document as JSON) and `colstamp` (per-collection "last changed")
+- `schema.sql` — three tables: `docs` (every document as JSON), `colstamp` (per-collection "last changed") and `tomb` (deletions, kept 30 days, so other users' screens can drop deleted records without re-downloading the collection)
+- `migrations/` — one-off scripts for a database created from an older `schema.sql` (run each once, in order, **before** deploying the newer Worker): `npx wrangler d1 execute ibs-data --remote --file=migrations/001-delta-sync.sql`
 - App side: `src/lib/cfBackend.js` (data layer), `src/lib/cachedFirestore.js` (switch between backends), `src/apps/admin/pages/DataMove.jsx` (one-time copy)
 
 ## Test locally (no account needed)

@@ -3,6 +3,7 @@ import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { clearDataCache, dataCacheInfo, getCollectionCached, setDoc, updateDoc, doc } from '../../lib/cachedFirestore'
 import { db } from '../../lib/firebase-config'
+import { useBrand } from '../../lib/brand.js'
 import { useFinancePerms } from './components/FinanceUI.jsx'
 import { projectCentreWork } from './utils/projectPnl.js'
 import FinanceDashboard from './pages/FinanceDashboard.jsx'
@@ -94,6 +95,7 @@ export default function FinanceApp() {
   const location = useLocation()
   const navigate = useNavigate()
   const { userProfile } = useAuth()
+  const brand = useBrand()
   const isManager = MANAGER_ROLES.includes(userProfile?.role || '')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -168,7 +170,7 @@ export default function FinanceApp() {
     <>
       <div className="px-3 pt-1 pb-4 flex items-center gap-2 text-white">
         <span className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold">₹</span>
-        <div className="leading-tight"><p className="font-bold text-[15px]">Books</p><p className="text-[10px] text-slate-400 tracking-wide">UDISHTHA · FINANCE</p></div>
+        <div className="leading-tight"><p className="font-bold text-[15px]">Books</p><p className="text-[10px] text-slate-400 tracking-wide">{String(brand.companyShort || '').toUpperCase()} · FINANCE</p></div>
       </div>
       {NAV_GROUPS.map(g => {
         const open = isOpen(g.id), single = g.items.length === 1

@@ -1,7 +1,7 @@
 {
   "name": "India Business Suite",
   "short_name": "IBS",
-  "description": "UIPL & Wayzim – CRM, Projects, HR, Finance, Services",
+  "description": "CRM, Projects, HR, Finance, Services",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",

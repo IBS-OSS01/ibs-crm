@@ -34,7 +34,7 @@ const commit = (ops, uid, expect) => post('/v1/commit', { ops, expect }, uid)
 
 // ── the Worker ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const sql = (q) => execSync(`npx wrangler d1 execute ibs-data --local --command "${q}"`, { cwd: new URL('../cloudflare', import.meta.url), stdio: 'pipe' })
-sql("DELETE FROM docs; DELETE FROM colstamp;")
+sql("DELETE FROM docs; DELETE FROM colstamp; DELETE FROM tomb;")
 sql(`INSERT INTO docs (col,id,data,v,u) VALUES ('users','admin1','{\\"role\\":\\"admin\\",\\"name\\":\\"Admin\\"}',1,1), ('users','sales1','{\\"role\\":\\"sales\\",\\"name\\":\\"Sales\\"}',1,1)`)
 
 {
@@ -106,6 +106,52 @@ sql(`INSERT INTO docs (col,id,data,v,u) VALUES ('users','admin1','{\\"role\\":\\
   const p1 = await post('/v1/list', { col: 'tasks', limit: 10 }, 'sales1')
   const p2 = await post('/v1/list', { col: 'tasks', limit: 10, after: p1.body.next }, 'sales1')
   ok(p1.body.docs.length === 10 && p1.body.next && p2.body.docs[0].id > p1.body.docs[9].id, 'worker: a long list is paged with a cursor')
+
+  // delta sync: only what changed since the last look, plus what was deleted
+  const wait = (ms) => new Promise(r => setTimeout(r, ms))
+  const first = await post('/v1/list', { col: 'tasks' }, 'sales1')
+  ok(first.body.full === true && Array.isArray(first.body.deleted) && first.body.deleted.length === 0, 'worker: a list without a cursor is flagged full')
+  const since = first.body.stamp
+  await wait(25)
+  const ch = await commit([{ t: 'update', col: 'tasks', id: 't1', data: { i: 100 } }, { t: 'set', col: 'tasks', id: 'fresh', data: { i: 7 } }, { t: 'delete', col: 'tasks', id: 't2' }], 'sales1')
+  ok(ch.status === 200 && ch.body.vers['tasks/t1'] === 2 && ch.body.vers['tasks/fresh'] === 1, 'worker: commit reports the new version of every document it wrote')
+  const delta = await post('/v1/list', { col: 'tasks', since }, 'sales1')
+  const ids = delta.body.docs.map(d => d.id).sort()
+  // the cursor is inclusive (a change in the very same millisecond as the last sync must not be missed), so an earlier delete may come again — harmless
+  ok(delta.body.full === false && ids.join() === 'fresh,t1' && delta.body.deleted.includes('t2') && delta.body.deleted.length <= 2 && delta.body.stamp === ch.body.stamps.tasks.u, 'worker: a list with a cursor returns only the changed documents, the deleted ids and the new stamp')
+  ok((await post('/v1/list', { col: 'tasks', since: delta.body.stamp }, 'sales1')).body.docs.length <= 2, 'worker: a cursor at the latest stamp returns (almost) nothing')
+  const old = await post('/v1/list', { col: 'tasks', since: 1 }, 'sales1')
+  ok(old.body.full === true && old.body.docs.length === 29 && old.body.deleted.length === 0, 'worker: a cursor older than the tombstones are kept falls back to the full list')
+  await commit([{ t: 'set', col: 'tasks', id: 't2', data: { i: 2, back: true } }], 'sales1')
+  const again = await post('/v1/list', { col: 'tasks', since }, 'sales1')
+  ok(again.body.docs.some(d => d.id === 't2' && d.data.back), 'worker: a document re-created after deletion comes back as a change (devices apply deletions first, then changes)')
+
+  // tombstones are tidied when older than the keep period
+  sql("INSERT INTO tomb (col,id,u) VALUES ('tasks','ancient',1)")
+  await commit([{ t: 'delete', col: 'tasks', id: 't3' }], 'sales1')
+  ok(/"cnt": 0/.test(sql("SELECT COUNT(*) AS cnt FROM tomb WHERE id='ancient'").toString()), 'worker: tombstones older than the keep period are removed')
+
+  // someone else saved first: a whole-document overwrite built on the older version is refused, nothing is lost
+  const base = await post('/v1/get', { col: 'finance_vouchers', id: 'v2' }, 'sales1')
+  await commit([{ t: 'update', col: 'finance_vouchers', id: 'v2', data: { memo: 'by A' } }], 'sales1')
+  const lost = await commit([{ t: 'set', col: 'finance_vouchers', id: 'v2', data: { memo: 'by B', total: 1 } }], 'admin1', [{ col: 'finance_vouchers', id: 'v2', v: base.body.doc.v }])
+  const kept = await post('/v1/get', { col: 'finance_vouchers', id: 'v2' }, 'sales1')
+  ok(lost.status === 409 && kept.body.doc.data.memo === 'by A' && kept.body.doc.data.total === 200, 'worker: an overwrite built on an older version is refused and the other person’s change survives')
+
+  // two people changing different fields of one record at once: both changes are kept
+  const [r1, r2] = await Promise.all([
+    commit([{ t: 'update', col: 'finance_vouchers', id: 'v1', data: { narration: 'from A' } }], 'sales1'),
+    commit([{ t: 'update', col: 'finance_vouchers', id: 'v1', data: { reference: 'from B' } }], 'admin1'),
+  ])
+  const both2 = await post('/v1/get', { col: 'finance_vouchers', id: 'v1' }, 'sales1')
+  ok(r1.status === 200 && r2.status === 200 && both2.body.doc.data.narration === 'from A' && both2.body.doc.data.reference === 'from B', 'worker: simultaneous edits to different fields of one record both survive')
+
+  // two people taking the next number at once: counters never hand out the same one
+  const bump = (uid) => commit([{ t: 'update', col: 'finance_counters', id: 'race', data: { next: { __op: 'inc', n: 1 } } }], uid)
+  await commit([{ t: 'set', col: 'finance_counters', id: 'race', data: { next: 1 } }], 'sales1')
+  const rs = await Promise.all(Array.from({ length: 8 }, (_, i) => bump(i % 2 ? 'admin1' : 'sales1')))
+  const fin = await post('/v1/get', { col: 'finance_counters', id: 'race' }, 'sales1')
+  ok(rs.every(r => r.status === 200) && fin.body.doc.data.next === 9, 'worker: eight simultaneous increments are all counted')
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed`)

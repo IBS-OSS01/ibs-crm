@@ -9,8 +9,20 @@ CREATE TABLE IF NOT EXISTS docs (
   PRIMARY KEY (col, id)
 ) WITHOUT ROWID;
 
+-- "What changed since…": lets a device ask for only the documents written after its last sync, without scanning the collection.
+CREATE INDEX IF NOT EXISTS docs_by_update ON docs (col, u);
+
 -- One tiny row per collection: "last changed at". Other devices ask this (1 row read) instead of re-reading the collection.
 CREATE TABLE IF NOT EXISTS colstamp (
   col TEXT PRIMARY KEY,
   u   INTEGER NOT NULL
 ) WITHOUT ROWID;
+
+-- Deleted documents are remembered for a while so other devices can drop them when they sync only the changes.
+CREATE TABLE IF NOT EXISTS tomb (
+  col TEXT    NOT NULL,
+  id  TEXT    NOT NULL,
+  u   INTEGER NOT NULL,                  -- when it was deleted (ms)
+  PRIMARY KEY (col, id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS tomb_by_update ON tomb (col, u);

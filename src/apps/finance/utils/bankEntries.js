@@ -2,6 +2,14 @@
 // Pure functions; the review dialog lets the user change every suggestion before anything is posted.
 import { r2 } from './financeConstants.js'
 import { INPUT_GST_CODE } from './taxCalc.js'
+import { BRAND } from '../../../lib/brandConfig.js'
+
+// Bank narratives that name our own company (the legal name in Company Settings) are transfers between our own accounts.
+// Built from the company name: legal suffixes dropped, first two words kept.
+const OWN_NAME_RE = (() => {
+  const words = String(BRAND.companyName || '').replace(/\b(pvt|private|ltd|limited|llp|inc)\b\.?/gi, ' ').split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0, 2)
+  return words.length ? new RegExp(words.join('\\s+'), 'i') : /^$/
+})()
 
 const STOP = new Set(['pvt', 'private', 'ltd', 'limited', 'llp', 'co', 'company', 'the', 'and', 'of', 'india', 'services', 'service', 'solutions', 'solution', 'from', 'neft', 'imps'])
 const toks = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(t => t.length > 1 && !STOP.has(t))
@@ -71,7 +79,7 @@ export function suggestEntry(line, ctx) {
   }
   if (isCredit && /INTEREST\s+ON\s+(FD|FIXED)|FD\s+INTEREST/i.test(d)) return out({ accountCode: '4910', reason: 'Interest on fixed deposit' })
   // 1. money moving between our own accounts → contra
-  if (/UDISHTHA INNOVATIONS/i.test(d)) {
+  if (OWN_NAME_RE.test(d)) {
     const nums = d.match(/\d{9,}/g) || []
     const other = others.find(b => { const a = digitsOf(b.accountNumber); return a.length >= 6 && nums.some(n => n.endsWith(a) || a.endsWith(n)) })
       || others.find(b => toks(`${b.name} ${b.bankName || ''}`).some(t => t.length >= 4 && d.toLowerCase().includes(t)))      // e.g. "…HDFC BANK LTD" in the narrative

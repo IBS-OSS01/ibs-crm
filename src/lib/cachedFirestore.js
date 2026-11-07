@@ -19,6 +19,7 @@ export const orderBy = b.orderBy
 export const limit = b.limit
 export const writeBatch = b.writeBatch
 export const runTransaction = b.runTransaction
+export const numbered = b.numbered
 export const onSnapshot = b.onSnapshot
 export const serverTimestamp = b.serverTimestamp
 export const deleteField = b.deleteField

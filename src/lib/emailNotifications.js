@@ -1,26 +1,26 @@
 /**
  * EmailJS notification utility — task assigned & task completed emails
  *
- * ─── EMAILJS DASHBOARD FIX (do this once — this is why mails go to operations@) ───
+ * ─── EMAILJS DASHBOARD FIX (do this once — otherwise every mail goes to the template's fixed address) ───
  *
  * Go to https://dashboard.emailjs.com → Email Templates
  *
- * For BOTH templates (template_0op9m3x AND template_514dw5r):
+ * For BOTH templates (the "task assigned" and "task completed" ones):
  *
- *   1. "To Email" field  →  change from operations@udishtha.com  to  {{to_email}}
+ *   1. "To Email" field  →  change from the fixed address  to  {{to_email}}
  *      (This is the root cause — currently hardcoded, must be dynamic)
  *
  *   2. "From Name" field →  set to:  IBS Notifications
  *      (Makes the sender appear as "IBS Notifications" instead of gmail account name)
  *
- *   3. "Reply To" field  →  set to:  no-reply@udishtha.com
+ *   3. "Reply To" field  →  set to your no-reply address (VITE_BRAND_NOREPLY)
  *      (Makes replies non-deliverable — acts as a no-reply address)
  *
  *   4. Save each template.
  *
  * ─── TEMPLATE CONTENT (reference) ───────────────────────────────────────────
  *
- *    Template A  template_0op9m3x — "task_assigned"
+ *    Template A  (VITE_EMAILJS_TEMPLATE_ASSIGNED) — "task_assigned"
  *    Subject:  📋 New task assigned to you: {{task_title}}
  *    Body:
  *      Hi {{to_name}},
@@ -39,7 +39,7 @@
  *
  *      — IBS Notifications (do not reply to this email)
  *
- *    Template B  template_514dw5r — "task_completed"
+ *    Template B  (VITE_EMAILJS_TEMPLATE_COMPLETED) — "task_completed"
  *    Subject:  ✅ Task completed: {{task_title}}
  *    Body:
  *      Hi {{to_name}},
@@ -58,14 +58,16 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-// ──────────────── FILL THESE IN ──────────────────────────────────────────────
-const EMAILJS_PUBLIC_KEY   = '3uqAo5easMGfnJi78'          // Account → API Keys
-const EMAILJS_SERVICE_ID   = 'service_nanuhzc'            // Email Services tab
-const TEMPLATE_TASK_ASSIGNED  = 'template_0op9m3x'        // Task assigned template
-const TEMPLATE_TASK_COMPLETED = 'template_514dw5r'        // Task completed template
-// ─────────────────────────────────────────────────────────────────────────────
+import { BRAND } from './brandConfig.js'
 
-const APP_URL = 'https://uipl-erp.web.app'
+// EmailJS account details come from the brand config (VITE_EMAILJS_* in .env) — blank means e-mail notifications are off.
+const EMAILJS_PUBLIC_KEY      = BRAND.emailjs.publicKey            // Account → API Keys
+const EMAILJS_SERVICE_ID      = BRAND.emailjs.serviceId            // Email Services tab
+const TEMPLATE_TASK_ASSIGNED  = BRAND.emailjs.templateTaskAssigned // Task assigned template
+const TEMPLATE_TASK_COMPLETED = BRAND.emailjs.templateTaskCompleted // Task completed template
+
+const APP_URL = BRAND.appUrl
+const FROM_NAME = `${BRAND.productName} Notifications`
 
 let _initialised = false
 
@@ -81,10 +83,7 @@ async function getEmailJS() {
 }
 
 function isConfigured() {
-  return (
-    EMAILJS_PUBLIC_KEY   !== 'YOUR_EMAILJS_PUBLIC_KEY' &&
-    EMAILJS_SERVICE_ID   !== 'YOUR_SERVICE_ID'
-  )
+  return !!(EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && TEMPLATE_TASK_ASSIGNED && TEMPLATE_TASK_COMPLETED)
 }
 
 /**
@@ -104,8 +103,8 @@ export async function notifyTaskAssigned(task, toEmail) {
       to_name:          task.assignedToName  || 'Team Member',
       to_email:         toEmail,
       // Sender display — template "From Name" must be set to {{from_name}} or fixed "IBS Notifications"
-      from_name:        'IBS Notifications',
-      reply_to:         'no-reply@udishtha.com',
+      from_name:        FROM_NAME,
+      reply_to:         BRAND.noReplyEmail,
       // Content
       task_title:       task.title,
       task_description: task.description    || '(no details)',
@@ -138,8 +137,8 @@ export async function notifyTaskCompleted(task, toEmail) {
       to_name:        task.requestedByName  || 'Team Member',
       to_email:       toEmail,
       // Sender display
-      from_name:      'IBS Notifications',
-      reply_to:       'no-reply@udishtha.com',
+      from_name:      FROM_NAME,
+      reply_to:       BRAND.noReplyEmail,
       // Content
       task_title:     task.title,
       deal_name:      task.dealTitle        || 'N/A',

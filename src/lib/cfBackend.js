@@ -4,10 +4,20 @@
 // How it stays cheap and fresh:
 //   • A collection is downloaded once and kept in memory and in the browser (IndexedDB).
 //   • Before it is used again the app asks the Worker one tiny question — "has this collection changed?" (a stamp that changes
-//     with every write). Unchanged → nothing is downloaded. Changed (by anyone, on any device) → it is read again. So the data is
-//     always current, and a normal page costs one small request instead of thousands of reads.
+//     with every write). Unchanged → nothing is downloaded. Changed (by anyone, on any device) → only the documents written since
+//     (and the ids deleted since) are fetched and merged into the local copy — not the whole collection. A copy kept in the browser
+//     overnight is brought up to date the same way. So the data is always current, and a normal page costs one small request.
 //   • The app's own saves update the local copy at once (and keep the stamp in step), so they never force a re-read.
-//   • "Live" listeners (onSnapshot) are plain polling of those stamps, every 30 s while the tab is visible.
+//   • "Live" listeners (onSnapshot) are plain polling of those stamps, every 30 s while the tab is visible (and at once when the tab
+//     is brought back or the network returns).
+//
+// How several people can work at once without overwriting each other:
+//   • update / merge writes are applied by the Worker to the document as it is stored at that moment, field by field (increment()
+//     adds to the stored number), so two people changing different fields never undo each other.
+//   • a whole-document overwrite (setDoc without merge) of a document this browser has loaded is refused if somebody saved it in the
+//     meantime ("aborted"), instead of silently replacing their work. Transactions (runTransaction / numbered) are checked the same way.
+//   • a write that is certain to be harmless when repeated is sent again automatically after a network failure, so a dropped
+//     connection never leaves a half-saved or duplicated record.
 import { auth } from './firebase-config'
 import { API_URL } from './apiConfig.js'
 import { runQuery, autoId, hasMarker } from './queryEval.js'
@@ -15,6 +25,8 @@ import { idbGet, idbPut, idbClear } from './idbStore.js'
 
 const CHECK_MS = 15_000            // a copy checked this recently is used as is
 const POLL_MS = 30_000             // live listeners look for changes this often
+const OVERLAP_MS = 60_000          // "changes since" starts this far before the last sync (covers clock differences; merging is idempotent)
+const FULL_MS = 7 * 24 * 3600 * 1000   // a copy older than this is replaced by a full download
 const MAX_OPS = 30                 // writes per request (the Worker's limit)
 const HEAVY = new Set(['finance_attachments'])   // collections whose documents carry file bytes: never downloaded as a whole
 
@@ -67,7 +79,7 @@ function saveSoon(name) {
   saveTimers.set(name, setTimeout(() => {
     const e = mem.get(name), uid = auth.currentUser?.uid
     if (!e || !uid || e.stamp < 0) return
-    idbPut(`${uid}|${name}`, { stamp: e.stamp, fetchedAt: e.fetchedAt, docs: [...e.docs].map(([id, x]) => [id, x.v, x.data]) })
+    idbPut(`${uid}|${name}`, { stamp: e.stamp, fetchedAt: e.fetchedAt, fullAt: e.fullAt, docs: [...e.docs].map(([id, x]) => [id, x.v, x.data]) })
   }, 1500))
 }
 
@@ -76,7 +88,7 @@ async function loadSaved(name) {
   if (!uid) return null
   const s = await idbGet(`${uid}|${name}`)
   if (!s || !Array.isArray(s.docs)) return null
-  const e = { stamp: s.stamp, checkedAt: 0, fetchedAt: s.fetchedAt || 0, docs: new Map(s.docs.map(([id, v, data]) => [id, { v, data }])), arr: null }
+  const e = { stamp: s.stamp, checkedAt: 0, fetchedAt: s.fetchedAt || 0, fullAt: s.fullAt || s.fetchedAt || 0, docs: new Map(s.docs.map(([id, v, data]) => [id, { v, data }])), arr: null }
   mem.set(name, e)
   return e
 }
@@ -106,6 +118,51 @@ async function fetchAll(name, { eq, omit } = {}) {
   return { docs, stamp }
 }
 
+// Only what changed since this copy was last in step with the Worker: { changed: Map(id -> {v,data}), deleted: [id], stamp, full }.
+// full = the Worker could not (or an older Worker does not) answer "since", so `changed` is the whole collection.
+async function fetchChanges(name, e) {
+  const since = Math.max(0, e.stamp - OVERLAP_MS)
+  const changed = new Map()
+  let deleted = [], after = null, stamp = 0, full = true, first = true, useSince = true
+  do {
+    const r = await api('/v1/list', { col: name, ...(useSince ? { since } : {}), ...(after ? { after } : {}) })
+    if (first) { stamp = r.stamp; full = r.full !== false; deleted = r.deleted || []; if (full) useSince = false; first = false }
+    for (const d of r.docs) changed.set(d.id, { v: d.v, data: d.data })
+    after = r.next
+  } while (after)
+  return { changed, deleted, stamp, full }
+}
+
+// Merge a set of changes into a local copy. A document only replaces the local one if it is at least as new (a write of our own
+// that landed while the request was on its way is never undone); deletions come first, so a document deleted and created again stays.
+function applyChanges(e, { changed, deleted, stamp, full }) {
+  if (full) { e.docs = changed; e.fullAt = Date.now() }
+  else {
+    for (const id of deleted) e.docs.delete(id)
+    for (const [id, x] of changed) { const cur = e.docs.get(id); if (!cur || x.v >= cur.v) e.docs.set(id, x) }
+  }
+  e.stamp = stamp; e.checkedAt = Date.now(); e.fetchedAt = Date.now(); e.arr = null
+}
+
+// Bring a collection up to date: just the changes when there is a usable copy, everything otherwise. One request at a time per collection.
+const refreshing = new Map()
+function refresh(name, { full = false } = {}) {
+  if (refreshing.has(name)) return refreshing.get(name)
+  const p = (async () => {
+    const e = mem.get(name)
+    if (e && !full && Date.now() - (e.fullAt || 0) < FULL_MS) {
+      applyChanges(e, await fetchChanges(name, e)); saveSoon(name)
+      return e
+    }
+    const { docs, stamp } = await fetchAll(name)
+    const fresh = { stamp, checkedAt: Date.now(), fetchedAt: Date.now(), fullAt: Date.now(), docs, arr: null }
+    mem.set(name, fresh); saveSoon(name)
+    return fresh
+  })().finally(() => refreshing.delete(name))
+  refreshing.set(name, p)
+  return p
+}
+
 // All documents of a collection as [{ id, ...data }], from the local copy when the Worker says nothing changed.
 export async function getCollectionCached(name, { force = false } = {}) {
   if (HEAVY.has(name)) throw fbError('invalid-argument', `${name} holds files and is never read as a whole`)
@@ -117,9 +174,7 @@ export async function getCollectionCached(name, { force = false } = {}) {
       const s = await stampOf(name)
       if (s === e.stamp) { e.checkedAt = Date.now(); return arrOf(e) }
     }
-    const { docs, stamp } = await fetchAll(name)
-    e = { stamp, checkedAt: Date.now(), fetchedAt: Date.now(), docs, arr: null }
-    mem.set(name, e); saveSoon(name)
+    e = await refresh(name, { full: force || !e })
     return arrOf(e)
   })().finally(() => inflight.delete(name))
   inflight.set(name, p)
@@ -178,7 +233,17 @@ export async function getDoc(ref) {
   const e = mem.get(col)
   if (e && Date.now() - e.checkedAt < CHECK_MS) return docSnap(col, ref.id, e.docs.get(ref.id))
   const r = await api('/v1/get', { col, id: ref.id })
+  learn(col, ref.id, r.doc)
   return docSnap(col, ref.id, r.doc ? { data: r.doc.data } : null)
+}
+
+// What a direct read of one document just showed is at least as new as the local copy of it: keep the copy (and its version) in step,
+// so a later save is checked against the version the person actually saw.
+function learn(col, id, d) {
+  const e = mem.get(col); if (!e) return
+  const cur = e.docs.get(id)
+  if (d) { if (!cur || d.v >= cur.v) { e.docs.set(id, { v: d.v, data: d.data }); e.arr = null } }
+  else if (cur) { e.docs.delete(id); e.arr = null }
 }
 
 export async function getCountFromServer(target) {
@@ -187,18 +252,26 @@ export async function getCountFromServer(target) {
 }
 
 // ── live listeners (polling) ─────────────────────────────────────────────────────────────────────────────────────────────────
-let pollTimer = null
+let pollTimer = null, polling = false
+async function pollOnce() {
+  if (polling || (typeof document !== 'undefined' && document.hidden)) return
+  const names = [...listeners.keys()]
+  if (!names.length) { clearInterval(pollTimer); pollTimer = null; return }
+  polling = true
+  try {
+    const { stamps } = await api('/v1/stamps', { cols: names }, { retry: false })
+    for (const n of names) { const e = mem.get(n); if (e && stamps[n] !== e.stamp) { await refresh(n); notify(n) } }
+  } catch { /* offline — try again next time */ }
+  finally { polling = false }
+}
 function startPolling() {
   if (pollTimer) return
-  pollTimer = setInterval(async () => {
-    if (typeof document !== 'undefined' && document.hidden) return
-    const names = [...listeners.keys()]
-    if (!names.length) { clearInterval(pollTimer); pollTimer = null; return }
-    try {
-      const { stamps } = await api('/v1/stamps', { cols: names }, { retry: false })
-      for (const n of names) { const e = mem.get(n); if (e && stamps[n] !== e.stamp) { const { docs, stamp } = await fetchAll(n); mem.set(n, { stamp, checkedAt: Date.now(), fetchedAt: Date.now(), docs, arr: null }); saveSoon(n); notify(n) } }
-    } catch { /* offline — try again next time */ }
-  }, POLL_MS)
+  pollTimer = setInterval(pollOnce, POLL_MS)
+  if (typeof document !== 'undefined' && !startPolling.wired) {          // look straight away when the tab comes back or the network returns
+    startPolling.wired = true
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOnce() })
+    if (typeof window !== 'undefined') window.addEventListener('online', () => pollOnce())
+  }
 }
 const notify = (col) => (listeners.get(col) || new Set()).forEach(fn => { try { fn() } catch { /* a listener's own error */ } })
 
@@ -227,7 +300,7 @@ function applyResult(ops, res) {
       else {
         const back = byKey.get(`${col}/${o.id}`)
         if (back) e.docs.set(o.id, { v: back.v, data: back.data })
-        else if (!hasMarker(o.data)) e.docs.set(o.id, { v: (e.docs.get(o.id)?.v || 0) + 1, data: o.data })
+        else if (!hasMarker(o.data)) e.docs.set(o.id, { v: res.vers?.[`${col}/${o.id}`] ?? ((e.docs.get(o.id)?.v || 0) + 1), data: o.data })
       }
     }
     e.arr = null
@@ -236,12 +309,28 @@ function applyResult(ops, res) {
   }
 }
 
+// A whole-document overwrite (set without merge) of a document this browser holds must still find it at the version we hold.
+const versionChecks = (part) => part.filter(o => o.t === 'set' && !o.merge && mem.get(o.col)?.docs.has(o.id)).map(o => ({ col: o.col, id: o.id, v: mem.get(o.col).docs.get(o.id).v }))
+
+// Somebody else saved a document we were about to overwrite: fetch what they saved and tell the person.
+async function conflictFor(part) {
+  const cols = [...new Set(part.map(o => o.col))]
+  for (const c of cols) { try { if (mem.has(c)) { await refresh(c); notify(c) } } catch { /* offline */ } }
+  return fbError('aborted', 'Someone else saved this record while you were working on it. The latest version has been loaded — please check it and save again.')
+}
+
 async function send(ops, expect) {
   if (!ops.length) return
   if (expect && ops.length > MAX_OPS) throw fbError('invalid-argument', `A transaction can change at most ${MAX_OPS} documents`)
   for (let i = 0; i < ops.length; i += MAX_OPS) {            // a batch bigger than one request is applied in several; each request is atomic
     const part = ops.slice(i, i + MAX_OPS)
-    const res = await api('/v1/commit', { ops: part, ...(expect ? { expect } : {}) }, { retry: false })
+    const checks = expect || versionChecks(part)
+    // sent again after a network failure only when doing it twice is the same as doing it once (no version check that our own first try
+    // would fail, no increment that would count twice)
+    const repeatable = !checks.length && !JSON.stringify(part).includes('"__op":"inc"')
+    let res
+    try { res = await api('/v1/commit', { ops: part, ...(checks.length ? { expect: checks } : {}) }, { retry: repeatable }) }
+    catch (e) { if (e.code === 'aborted' && !expect) throw await conflictFor(part); throw e }
     applyResult(part, res)
   }
 }
@@ -270,18 +359,32 @@ export function writeBatch() {
 }
 
 export async function runTransaction(_db, fn) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const reads = new Map(), ops = []
     const tx = {
-      async get(ref) { const col = ref.parent.path; const r = await api('/v1/get', { col, id: ref.id }); reads.set(`${col}/${ref.id}`, { col, id: ref.id, v: r.doc?.v || 0 }); return docSnap(col, ref.id, r.doc ? { data: r.doc.data } : null) },
+      async get(ref) { const col = ref.parent.path; const r = await api('/v1/get', { col, id: ref.id }); reads.set(`${col}/${ref.id}`, { col, id: ref.id, v: r.doc?.v || 0 }); learn(col, ref.id, r.doc); return docSnap(col, ref.id, r.doc ? { data: r.doc.data } : null) },
       set(ref, data, options) { ops.push(setOp(ref, data, options)); return tx },
       update(ref, ...args) { ops.push(updateOp(ref, args)); return tx },
       delete(ref) { ops.push(deleteOp(ref)); return tx },
     }
     const out = await fn(tx)
     try { await send(ops, [...reads.values()]); return out }
-    catch (e) { if (e.code === 'aborted' && attempt < 4) { await sleep(50 * (attempt + 1)); continue } throw e }
+    catch (e) { if (e.code === 'aborted' && attempt < 7) { await sleep(40 * (attempt + 1) + Math.random() * 80); continue } throw e }   // random wait so people who collided don't collide again
   }
+}
+
+// The next number of a series (invoice, journal, project …), handed out together with the documents that use it: the counter and what
+// fn(number, tx) writes through tx are saved in ONE all-or-nothing request, so two people saving at the same moment can never get the
+// same number, and a save that fails does not use one up. `floor` is the lowest acceptable number (highest one already in the data + 1),
+// so a series that existed before the counter did carries on from where it was.
+export async function numbered(counterId, floor, fn) {
+  const ref = doc(null, 'finance_counters', String(counterId).replace(/[^A-Za-z0-9_-]/g, '_'))
+  return runTransaction(null, async (tx) => {
+    const snap = await tx.get(ref)
+    const n = Math.max(snap.exists() ? (snap.data().next || 1) : 1, Math.floor(floor) || 1)
+    tx.set(ref, { next: n + 1 })
+    return fn(n, tx)
+  })
 }
 
 // ── one-time move of existing data ───────────────────────────────────────────────────────────────────────────────────────────

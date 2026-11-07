@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { collection, getCountFromServer } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
+import { BRAND } from '../../../lib/brandConfig.js'
 
 // Firebase Spark (free) plan daily/total limits relevant to this app.
 // Source: Firebase pricing page. Keep this in sync if Google changes quotas.
@@ -69,7 +70,7 @@ export default function PlanStatus() {
           busy sales day.
         </p>
         <a
-          href="https://console.firebase.google.com/project/uipl-erp/usage"
+          href={`https://console.firebase.google.com/project/${BRAND.firebaseProject}/usage`}
           target="_blank" rel="noreferrer"
           className="inline-block mt-3 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition"
         >

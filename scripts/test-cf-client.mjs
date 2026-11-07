@@ -22,11 +22,12 @@ await build({
 // count the requests the client makes, and identify as a signed-in user for the Worker's local test mode
 const realFetch = globalThis.fetch
 const calls = []
-globalThis.fetch = (url, init = {}) => { calls.push(String(url).replace(/.*\/v1\//, '')); return realFetch(url, { ...init, headers: { ...(init.headers || {}), 'X-Dev-Uid': globalThis.__uid || 'sales1' } }) }
+const listBodies = []
+globalThis.fetch = (url, init = {}) => { const name = String(url).replace(/.*\/v1\//, ''); calls.push(name); if (name === 'list') listBodies.push(JSON.parse(init.body)); return realFetch(url, { ...init, headers: { ...(init.headers || {}), 'X-Dev-Uid': globalThis.__uid || 'sales1' } }) }
 const raw = async (p, body, uid = 'sales1') => (await realFetch('http://127.0.0.1:8787/v1/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dev-Uid': uid }, body: JSON.stringify(body) })).json()
 
 const sql = (q) => execSync(`npx wrangler d1 execute ibs-data --local --command "${q}"`, { cwd: path.join(root, 'cloudflare'), stdio: 'pipe' })
-sql('DELETE FROM docs; DELETE FROM colstamp;')
+sql('DELETE FROM docs; DELETE FROM colstamp; DELETE FROM tomb;')
 sql(`INSERT INTO docs (col,id,data,v,u) VALUES ('users','sales1','{\\"role\\":\\"sales\\"}',1,1)`)
 
 const m = await import(pathToFileURL(out).href)
@@ -84,16 +85,34 @@ const num = await m.runTransaction(db, async (tx) => {
 ok(attempts === 2 && num === 10, 'a transaction that lost a race re-reads and retries (got number 10, not 1)')
 ok((await m.getDoc(counter)).data().next === 11, 'the counter moved on exactly once')
 
-// another user's change appears (after the freshness window), with one cheap check + one download
-await raw('commit', { ops: [{ t: 'set', col: 'crm_customers', id: 'theirs', data: { name: 'Theirs', city: 'Goa', n: 9 } }] }, 'sales1')
+// someone else saved a record first: an overwrite built on the old copy is refused, the new copy is loaded, nothing is lost
+await raw('commit', { ops: [{ t: 'update', col: 'crm_customers', id: 'c1', data: { name: 'Edited by them' } }] }, 'sales1')
+let conflict = ''
+try { await m.setDoc(m.doc(db, 'crm_customers', 'c1'), { name: 'Mine', city: 'Pune', n: 1 }) } catch (e) { conflict = e.code + '|' + e.message }
+ok(conflict.startsWith('aborted|') && /Someone else saved/.test(conflict), 'overwriting a record somebody else just saved is refused with a plain message')
+ok((await m.getDoc(m.doc(db, 'crm_customers', 'c1'))).data().name === 'Edited by them', 'and their version is what the screen now has')
+await m.setDoc(m.doc(db, 'crm_customers', 'c1'), { name: 'Mine', city: 'Pune', n: 1 })
+ok((await raw('get', { col: 'crm_customers', id: 'c1' })).doc.data.name === 'Mine', 'saving again on top of the fresh copy goes through')
+
+// the next numbers of a series, taken by several people at the same moment: no number twice, none skipped
+const taken = await Promise.all([1, 2, 3, 4].map(() => m.numbered('inv_UIPL_TI_26-27', 1, async (n, tx) => { tx.set(m.doc(db, 'finance_invoices', 'inv-' + n), { n }); return n })))
+ok([...taken].sort().join() === '1,2,3,4', 'four simultaneous saves get numbers 1, 2, 3, 4 — each exactly once')
+ok((await m.numbered('inv_UIPL_TI_26-27', 1, (n) => n)) === 5, 'the series carries on at 5')
+ok((await m.numbered('inv_UIPL_TI_26-27', 40, (n) => n)) === 40, 'a series that existed before the counter carries on from its highest number')
+ok((await raw('get', { col: 'finance_invoices', id: 'inv-3' })).doc.data.n === 3, 'the numbered documents were saved with their numbers')
+
+// another user's change (a new record and a deletion) appears after the freshness window — as a small delta, not a full download
+await raw('commit', { ops: [{ t: 'set', col: 'crm_customers', id: 'theirs', data: { name: 'Theirs', city: 'Goa', n: 9 } }, { t: 'delete', col: 'crm_customers', id: 'c0' }] }, 'sales1')
 await new Promise(r => setTimeout(r, 15500))
 const l0 = listed(), s0 = calls.filter(c => c === 'stamps').length
 snap = await m.getDocs(m.collection(db, 'crm_customers'))
-ok(snap.docs.some(d => d.id === 'theirs') && listed() - l0 === 1 && calls.filter(c => c === 'stamps').length - s0 === 1, "someone else's change is picked up: one stamp check, one download")
+ok(snap.docs.some(d => d.id === 'theirs') && !snap.docs.some(d => d.id === 'c0') && listed() - l0 === 1 && calls.filter(c => c === 'stamps').length - s0 === 1, "someone else's change is picked up (and their deletion applied): one stamp check, one download")
+const lastList = listBodies[listBodies.length - 1]
+ok(lastList.col === 'crm_customers' && Number(lastList.since) > 0, 'that download asked only for what changed since the last sync')
 const l1 = listed()
 await new Promise(r => setTimeout(r, 15500))
 snap = await m.getDocs(m.collection(db, 'crm_customers'))
-ok(listed() === l1 && snap.size === 6, 'when nothing changed the check finds out cheaply and downloads nothing')
+ok(listed() === l1 && snap.size === 5, 'when nothing changed the check finds out cheaply and downloads nothing')
 
 // permission errors carry Firestore-style codes
 let code = ''

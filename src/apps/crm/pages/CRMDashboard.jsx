@@ -4,6 +4,7 @@ import { collection, getDocs, doc, updateDoc, deleteDoc } from '../../../lib/cac
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useUsers } from '../../../lib/useUsers'
+import { BRAND } from '../../../lib/brandConfig.js'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const ALL_STAGES = [
@@ -24,7 +25,7 @@ const HOLD_STAGE    = 'hold'
 
 const COMPANY_CONFIG = {
   UIPL: {
-    label: 'UIPL', subtitle: 'Udishtha Innovations Pvt. Ltd.',
+    label: BRAND.companyShort, subtitle: BRAND.companyName,
     tabCls: 'bg-blue-600 text-white', hdrCls: 'from-blue-600 to-blue-700',
     accent: 'text-blue-600', accentBg: 'bg-blue-600', border: 'border-blue-500',
     note: 'Won opportunities auto-create Finance projects.',

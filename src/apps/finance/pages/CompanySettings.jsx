@@ -3,33 +3,14 @@ import { doc, getDoc, setDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { INDIA_STATES } from '../utils/indiaConstants.js'
+import { COMPANY_DEFAULTS } from '../utils/companyDefaults.js'
+import { BRAND, resetBrandCache } from '../../../lib/brand.js'
 
 const COMPANIES = ['UIPL']
-const COMPANY_LABELS = { UIPL: 'UIPL', Wayzim: 'Wayzim Technology Co Ltd' }
-
-const UIPL_DEFAULTS = {
-  legalName: 'UDISHTHA INNOVATIONS PRIVATE LIMITED',
-  companyId: 'U33200PN2025PTC240334',
-  gstin: '27AADCU8036C1ZF',
-  pan: 'AADCU8036C',
-  state: 'Maharashtra',
-  stateCode: '27',
-  address: 'D 102, Pittie Kourtyard, Near Sundra Bai Shalla',
-  city: 'Pune',
-  pincode: '411014',
-  phone: '9022314285',
-  email: 'operations@udishtha.com',
-  website: 'www.udishtha.com',
-  bankName: '',
-  bankAccount: '',
-  ifsc: '',
-  bankBranch: '',
-  termsAndConditions:
-    '1. Subject to Pune Jurisdiction only.\n2. Payments should be made within due period from the date of issue of this invoice as per the MSMED Act, 2006 as we are registered as a "Small Entity".',
-}
+const COMPANY_LABELS = { UIPL: BRAND.companyShort, Wayzim: 'Wayzim Technology Co Ltd' }
 
 const EMPTY = {
-  legalName: '', companyId: '', gstin: '', pan: '', tan: '', tdsPersonName: '', tdsPersonDesignation: '', booksLockedUpTo: '', state: '', stateCode: '',
+  legalName: '', displayName: '', logoDataUrl: '', companyId: '', gstin: '', pan: '', tan: '', tdsPersonName: '', tdsPersonDesignation: '', booksLockedUpTo: '', state: '', stateCode: '',
   address: '', city: '', pincode: '', phone: '', email: '', website: '',
   bankName: '', bankAccount: '', ifsc: '', bankBranch: '', termsAndConditions: '',
 }
@@ -71,9 +52,9 @@ export default function CompanySettings() {
       if (snap.exists()) {
         setData(snap.data())
         setForm({ ...EMPTY, ...snap.data() })
-      } else if (co === 'UIPL') {
-        // Auto-seed UIPL defaults so they're always ready for invoices
-        const payload = { ...UIPL_DEFAULTS, seededAt: new Date().toISOString() }
+      } else if (co === 'UIPL' && Object.keys(COMPANY_DEFAULTS).length) {
+        // Auto-seed the packaged defaults so they're always ready for invoices
+        const payload = { ...COMPANY_DEFAULTS, seededAt: new Date().toISOString() }
         try { await setDoc(ref, payload) } catch (_) { /* non-admin can't write — that's OK */ }
         setData(payload)
         setForm({ ...EMPTY, ...payload })
@@ -109,12 +90,24 @@ export default function CompanySettings() {
       await setDoc(doc(db, 'company_settings', activeCompany), {
         ...form, updatedAt: new Date().toISOString(),
       }, { merge: true })
+      resetBrandCache()
       setData({ ...form })
       setEditing(false)
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } catch (err) { alert('Error saving: ' + err.message) }
     finally { setSaving(false) }
+  }
+
+  // Logo is kept inside the settings document as a small data URL (≤ 150 KB), so no separate file storage is needed.
+  const handleLogo = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!/^image\/(png|jpe?g|svg\+xml|webp)$/.test(file.type)) { alert('Choose a PNG, JPG, SVG or WebP image'); return }
+    if (file.size > 150 * 1024) { alert('Logo must be under 150 KB'); return }
+    const r = new FileReader()
+    r.onload = () => setForm(p => ({ ...p, logoDataUrl: String(r.result) }))
+    r.readAsDataURL(file)
   }
 
   const handleEdit = () => { setForm({ ...EMPTY, ...(data || {}) }); setEditing(true) }
@@ -133,7 +126,10 @@ export default function CompanySettings() {
       <div className="space-y-6">
         {/* Hero header */}
         <div className="bg-gradient-to-r from-blue-600 to-blue-700 rounded-xl p-6 text-white">
-          <p className="text-2xl font-bold">{d.legalName}</p>
+          <div className="flex items-center gap-3">
+            {d.logoDataUrl && <img src={d.logoDataUrl} alt="" className="h-10 w-auto rounded bg-white p-1" />}
+            <p className="text-2xl font-bold">{d.legalName}</p>
+          </div>
           {d.companyId && <p className="text-blue-200 text-sm mt-1">CIN: {d.companyId}</p>}
           <div className="flex flex-wrap gap-4 mt-4 text-sm">
             {d.gstin && (
@@ -202,8 +198,22 @@ export default function CompanySettings() {
           <label className={lbl}>Legal / Registered Name</label>
           <input className={inp} value={form.legalName} onChange={f('legalName')} placeholder="Full legal name as per GST" />
         </div>
+        <div>
+          <label className={lbl}>Short name (shown in headers)</label>
+          <input className={inp} value={form.displayName || ''} onChange={f('displayName')} placeholder="e.g. Acme" />
+        </div>
+        <div>
+          <label className={lbl}>Logo (PNG / JPG / SVG, under 150 KB)</label>
+          <div className="flex items-center gap-2">
+            <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={handleLogo} className="text-xs flex-1" />
+            {form.logoDataUrl && <>
+              <img src={form.logoDataUrl} alt="logo" className="h-8 w-auto rounded border border-slate-200 bg-white" />
+              <button type="button" onClick={() => setForm(p => ({ ...p, logoDataUrl: '' }))} className="text-xs text-red-600">Remove</button>
+            </>}
+          </div>
+        </div>
         <div><label className={lbl}>CIN / Company ID</label><input className={inp} value={form.companyId} onChange={f('companyId')} /></div>
-        <div><label className={lbl}>GSTIN</label><input className={inp} value={form.gstin} onChange={f('gstin')} maxLength={15} placeholder="27AADCU8036C1ZF" /></div>
+        <div><label className={lbl}>GSTIN</label><input className={inp} value={form.gstin} onChange={f('gstin')} maxLength={15} placeholder="27AAAAA0000A1Z5" /></div>
         <div><label className={lbl}>PAN</label><input className={inp} value={form.pan} onChange={f('pan')} maxLength={10} /></div>
         <div><label className={lbl}>TAN (for TDS)</label><input className={inp} value={form.tan || ''} onChange={e => setForm(p => ({ ...p, tan: e.target.value.toUpperCase() }))} maxLength={10} placeholder="PNEU12345A" /></div>
         <div><label className={lbl}>TDS responsible person</label><input className={inp} value={form.tdsPersonName || ''} onChange={f('tdsPersonName')} /></div>

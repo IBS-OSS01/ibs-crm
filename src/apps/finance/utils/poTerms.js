@@ -1,10 +1,12 @@
-// Standard Terms & Conditions printed on every purchase order issued by Udishtha Innovations Private Limited.
+import { BRAND } from '../../../lib/brandConfig.js'
+
+// Standard Terms & Conditions printed on every purchase order issued by the company named in the brand config (BRAND.companyName).
 // A new purchase order starts with this text (editable per order); an older order without its own copy prints this one.
 export const PO_TERMS = `# PURCHASE ORDER – TERMS & CONDITIONS
 
 ## 1. Applicability & Entire Agreement
 
-These Terms & Conditions (“T&Cs”) apply to all Purchase Orders (“PO”) issued by Udishtha Innovations Private Limited (“Purchaser”). Unless both Purchaser and Supplier have signed a separate written agreement governing the transaction, which shall prevail, these T&Cs constitute the entire agreement between parties. Any conflicting terms in Supplier’s documents are explicitly non-binding unless accepted by Purchaser in writing. Supplier is deemed to have accepted these T&Cs upon signing, shipping Goods, commencing Services, or invoicing Purchaser.
+These Terms & Conditions (“T&Cs”) apply to all Purchase Orders (“PO”) issued by ${BRAND.companyName} (“Purchaser”). Unless both Purchaser and Supplier have signed a separate written agreement governing the transaction, which shall prevail, these T&Cs constitute the entire agreement between parties. Any conflicting terms in Supplier’s documents are explicitly non-binding unless accepted by Purchaser in writing. Supplier is deemed to have accepted these T&Cs upon signing, shipping Goods, commencing Services, or invoicing Purchaser.
 
 ## 2. Definitions
 
@@ -104,7 +106,7 @@ If performing Services on Purchaser’s premises, Supplier is solely responsible
 
 ## 16. Governing Law & Dispute Resolution
 
-This PO shall be governed exclusively by the laws of India. Any disputes shall first be attempted to be resolved amicably. Failing amicable settlement within 30 days, the dispute shall be referred to and finally resolved by binding arbitration conducted by a sole arbitrator under the Arbitration and Conciliation Act, 1996. The seat, venue, and place of arbitration shall be Pune, India. Proceedings shall be conducted in English, and the courts in Pune shall hold exclusive jurisdiction.
+This PO shall be governed exclusively by the laws of India. Any disputes shall first be attempted to be resolved amicably. Failing amicable settlement within 30 days, the dispute shall be referred to and finally resolved by binding arbitration conducted by a sole arbitrator under the Arbitration and Conciliation Act, 1996. The seat, venue, and place of arbitration shall be ${BRAND.city}, India. Proceedings shall be conducted in English, and the courts in Pune shall hold exclusive jurisdiction.
 `
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')

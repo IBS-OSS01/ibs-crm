@@ -1,10 +1,13 @@
 // The app's document store on Cloudflare Workers + D1 (free plan) — a small stand-in for the Firestore calls the app makes.
 //
-//   POST /v1/list    { col, eq?: {field: value}, omit?: [field], after?, limit? }  → { docs: [{id, v, data}], next, stamp }   (omit = leave big fields such as file bytes out)
+//   POST /v1/list    { col, eq?: {field: value}, omit?: [field], after?, limit?, since? }  → { docs: [{id, v, data}], next, stamp, full, deleted }
+//                    (omit = leave big fields such as file bytes out; since = only documents written at/after that time, plus the ids
+//                     deleted since; full:true means "since" was not honoured and docs is the whole collection)
 //   POST /v1/get     { col, id }                                    → { doc: {id, v, data} | null }
 //   POST /v1/stamps  { cols: [..] }                                 → { stamps: { col: u } }     (cheap "did anything change?" check)
 //   POST /v1/count   { col }                                        → { n }
-//   POST /v1/commit  { ops: [{t, col, id, data?, merge?}], expect?: [{col, id, v}] } → { ok, stamps, docs }
+//   POST /v1/commit  { ops: [{t, col, id, data?, merge?}], expect?: [{col, id, v}] } → { ok, stamps, docs, vers }
+//                    (expect: the write is refused with 409 "aborted" if any listed document is no longer at that version; v 0 = must not exist)
 //
 // Every call carries the user's Firebase ID token; access follows rules.js (a port of firestore.rules).
 // Free-plan limits shape this: ≤ 30 writes per commit, paged lists, and one tiny stamp per collection so other devices can
@@ -15,6 +18,8 @@ import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
 
 const MAX_OPS = 30
 const PAGE = 300
+const TOMB_KEEP_MS = 30 * 24 * 3600 * 1000      // how long a deleted document is remembered for "changes since"
+const MAX_DELETED = 2000
 const COL_RE = /^[A-Za-z0-9_]{1,80}$/
 const FIELD_RE = /^[A-Za-z0-9_]{1,60}$/
 const okId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 200 && !id.includes('/')
@@ -58,20 +63,30 @@ async function list(body, ctx, env) {
     args.push('$.' + f); if (v !== null) args.push(typeof v === 'boolean' ? (v ? 1 : 0) : v)
   }
   if (body.after) { conds.push('id > ?'); args.push(String(body.after)) }
+  // since: only the documents written at or after that moment (+ the ones deleted since). A device that has been away longer than
+  // the tombstones are kept gets the whole collection instead ("full": true), as does one asking for a very large set of deletions.
+  let since = Number.isFinite(Number(body.since)) && body.since !== null && body.since !== undefined && body.since !== '' ? Math.max(0, Math.floor(Number(body.since))) : null
+  if (since !== null && since < Date.now() - TOMB_KEEP_MS) since = null
+  if (since !== null) { conds.push('u >= ?'); args.push(since) }
   const limit = Math.min(Math.max(parseInt(body.limit) || PAGE, 1), PAGE)
   const omit = (Array.isArray(body.omit) ? body.omit : []).slice(0, 5)
   omit.forEach(f => need(typeof f === 'string' && FIELD_RE.test(f), 400, 'invalid-argument', 'Bad field name'))
   const cols = omit.length ? `json_remove(data, ${omit.map(() => '?').join(', ')})` : 'data'
-  const [stampRes, rows] = await env.DB.batch([
+  const stmts = [
     env.DB.prepare('SELECT u FROM colstamp WHERE col = ?').bind(col),
     env.DB.prepare(`SELECT id, v, ${cols} AS data FROM docs WHERE ${conds.join(' AND ')} ORDER BY id LIMIT ?`).bind(...omit.map(f => '$.' + f), ...args, limit + 1),
-  ])
+  ]
+  const wantDeleted = since !== null && !body.after
+  if (wantDeleted) stmts.push(env.DB.prepare('SELECT id FROM tomb WHERE col = ? AND u >= ? ORDER BY id LIMIT ?').bind(col, since, MAX_DELETED + 1))
+  const [stampRes, rows, tombs] = await env.DB.batch(stmts)
+  const deleted = wantDeleted ? (tombs.results || []).map(r => r.id) : []
+  if (deleted.length > MAX_DELETED) return list({ ...body, since: null }, ctx, env)      // too many deletions to list: send everything
   const all = rows.results || []
   const page = all.slice(0, limit)
   const next = all.length > limit ? page[page.length - 1].id : null
   // the stored JSON text is passed straight through (no parse / re-stringify) to keep CPU low
   const out = page.map(r => `{"id":${JSON.stringify(r.id)},"v":${r.v},"data":${r.data}}`).join(',')
-  return `{"docs":[${out}],"next":${JSON.stringify(next)},"stamp":${stampRes.results?.[0]?.u ?? 0}}`
+  return `{"docs":[${out}],"next":${JSON.stringify(next)},"stamp":${stampRes.results?.[0]?.u ?? 0},"full":${since === null},"deleted":${JSON.stringify(deleted)}}`
 }
 
 async function getOne(body, ctx, env) {
@@ -106,7 +121,8 @@ async function commit(body, ctx, env) {
   for (const o of ops) { checkCol(o.col); need(okId(o.id), 400, 'invalid-argument', 'Bad id'); need(['set', 'update', 'delete'].includes(o.t), 400, 'invalid-argument', 'Bad write') }
   const expect = new Map((body.expect || []).map(e => [`${e.col}/${e.id}`, Number(e.v) || 0]))
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, 4 + Math.random() * 24 * attempt))      // collided with another writer: a short random pause, then read again
     // what is stored now for every document this commit touches, and the collections' stamps
     const keys = [...new Set(ops.map(o => `${o.col}/${o.id}`))]
     const cols = [...new Set(ops.map(o => o.col))]
@@ -139,6 +155,7 @@ async function commit(body, ctx, env) {
       need(allowed(o.col, action, ctx, { changedKeys: changedKeys(cur.data, data) }), 403, 'permission-denied', `Not allowed to ${action} in ${o.col}`)
       if (o.t === 'delete') {
         stmts.push(env.DB.prepare('DELETE FROM docs WHERE col = ? AND id = ?').bind(o.col, o.id))
+        if (cur.data) stmts.push(env.DB.prepare('INSERT INTO tomb (col, id, u) VALUES (?, ?, ?) ON CONFLICT(col, id) DO UPDATE SET u = excluded.u').bind(o.col, o.id, nowMs))
         state.set(key, { data: null, v: cur.v + 1 })
       } else {
         const json = JSON.stringify(data)
@@ -149,6 +166,7 @@ async function commit(body, ctx, env) {
         if (o.t === 'update' || o.merge || hasMarker(o.data)) returned.push(key)
       }
     }
+    if (ops.some(o => o.t === 'delete')) stmts.push(env.DB.prepare('DELETE FROM tomb WHERE u < ?').bind(nowMs - TOMB_KEEP_MS))
     for (const c of cols) stmts.push(env.DB.prepare('INSERT INTO colstamp (col, u) VALUES (?, ?) ON CONFLICT(col) DO UPDATE SET u = MAX(colstamp.u + 1, excluded.u)').bind(c, nowMs))
 
     try { await env.DB.batch(stmts) }
@@ -160,7 +178,9 @@ async function commit(body, ctx, env) {
     const outStamps = Object.fromEntries(cols.map(c => [c, { prev: prevStamp[c], u: prevStamp[c] }]))
     for (const r of after.results || []) outStamps[r.col].u = r.u
     const docs = [...new Set(returned)].map(k => { const s = state.get(k); const i = k.indexOf('/'); return { col: k.slice(0, i), id: k.slice(i + 1), v: s.v, data: s.data } }).filter(d => d.data)
-    return { ok: true, stamps: outStamps, docs }
+    // the new version of every document written, so the caller's copy never falls out of step with the stored one
+    const vers = {}; for (const k of keys) { const s = state.get(k); if (s && s.data) vers[k] = s.v }
+    return { ok: true, stamps: outStamps, docs, vers }
   }
   throw new HttpError(409, 'aborted', 'Too many simultaneous changes — try again')
 }

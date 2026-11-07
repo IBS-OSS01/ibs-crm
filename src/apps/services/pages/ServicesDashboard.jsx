@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
+import { BRAND } from '../../../lib/brandConfig.js'
 
 export default function ServicesDashboard() {
   const [stats, setStats] = useState({ locations: 0, skus: 0, pendingConsumption: 0, pendingSpare: 0 })
@@ -66,7 +67,7 @@ export default function ServicesDashboard() {
     <div className="p-6 space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h2>
-        <p className="text-slate-500 text-sm">All sites + Central Warehouse, Pune</p>
+        <p className="text-slate-500 text-sm">All sites + Central Warehouse{BRAND.city ? `, ${BRAND.city}` : ''}</p>
       </div>
 
       {/* Stats */}
