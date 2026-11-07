@@ -6,6 +6,7 @@
 //   POST /v1/get     { col, id }                                    → { doc: {id, v, data} | null }
 //   POST /v1/stamps  { cols: [..] }                                 → { stamps: { col: u } }     (cheap "did anything change?" check)
 //   POST /v1/count   { col }                                        → { n }
+//   POST /v1/punch   { action: 'status'|'in'|'out', lat?, lng?, accuracy? } → attendance punch (server clock + geofence), see punch.js
 //   POST /v1/commit  { ops: [{t, col, id, data?, merge?}], expect?: [{col, id, v}] } → { ok, stamps, docs, vers }
 //                    (expect: the write is refused with 409 "aborted" if any listed document is no longer at that version; v 0 = must not exist)
 //
@@ -15,6 +16,7 @@
 import { verifyIdToken } from './auth.js'
 import { allowed } from './rules.js'
 import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
+import { punch } from './punch.js'
 
 const MAX_OPS = 30
 const PAGE = 300
@@ -200,6 +202,7 @@ export default {
         case '/v1/stamps': return reply(req, env, await stamps(body, ctx, env))
         case '/v1/count': return reply(req, env, await count(body, ctx, env))
         case '/v1/commit': return reply(req, env, await commit(body, ctx, env))
+        case '/v1/punch': return reply(req, env, await punch(body, ctx, env, HttpError))
         default: throw new HttpError(404, 'not-found', 'Unknown endpoint')
       }
     } catch (e) {

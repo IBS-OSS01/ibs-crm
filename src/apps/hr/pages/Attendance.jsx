@@ -49,8 +49,8 @@ export default function Attendance() {
     getDocs(q).then(snap => {
       const map = {}
       snap.forEach(d => {
-        const { date, status } = d.data()
-        if (date && date.startsWith(monthStr)) map[date] = { status, docId: d.id }
+        const { date, status, punchIn, punchOut, late } = d.data()
+        if (date && date.startsWith(monthStr)) map[date] = { status, docId: d.id, punchIn, punchOut, late }
       })
       setRecords(map)
     }).catch(console.error)
@@ -148,7 +148,7 @@ export default function Attendance() {
                 const sun = isSunday(year, month, day)
                 return (
                   <button key={day} onClick={() => !sun && toggle(day)}
-                    title={`${day} ${MONTHS[month]} — ${meta.full}`}
+                    title={`${day} ${MONTHS[month]} — ${meta.full}${records[dateStr]?.punchIn ? ` · in ${new Date(records[dateStr].punchIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${records[dateStr].punchOut ? ` out ${new Date(records[dateStr].punchOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}${records[dateStr].late ? " (late)" : ""}` : ""}`}
                     className={`relative rounded-lg p-1 text-center transition ${sun ? 'bg-slate-50 cursor-default' : `${meta.bg} hover:opacity-80 cursor-pointer`} ${isToday ? 'ring-2 ring-blue-500' : ''}`}>
                     <div className="text-xs text-slate-500">{day}</div>
                     <div className="text-xs font-bold">{sun ? '—' : meta.label}</div>

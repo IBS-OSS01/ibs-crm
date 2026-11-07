@@ -25,6 +25,7 @@ export const RULES = {
   roles: adminWrites,
   crm_targets: adminWrites,
   hr_salary_revisions: adminWrites,
+  hr_locations: adminWrites,                   // office / site locations used to check attendance punches
   company_settings: adminWrites,
   finance_accounts: adminWrites,
   finance_journal_entries: adminWrites,

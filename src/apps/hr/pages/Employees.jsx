@@ -10,6 +10,7 @@ const emptyForm = {
   name: '', designation: '', department: 'Sales', phone: '', email: '',
   address: '', emergencyContact: '', joinDate: '', salary: '', active: true,
   basicSalary: '', servesCompany: 'UIPL', pfApplicable: false, pfOnActual: false, uan: '', pfMemberId: '', esicApplicable: false, esicIpNumber: '',
+  userId: '', locationId: '', managerUserId: '', shiftStart: '',
 }
 
 export default function Employees() {
@@ -18,6 +19,8 @@ export default function Employees() {
   const isAdmin = userProfile?.role === 'admin'
   const [employees, setEmployees] = useState([])
   const [userEmailSet, setUserEmailSet] = useState(new Set())  // emails with app accounts
+  const [appUsers, setAppUsers] = useState([])                 // app logins (to link an employee to a login / pick a manager)
+  const [locations, setLocations] = useState([])               // work locations (attendance geofence)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -31,10 +34,15 @@ export default function Employees() {
 
   const load = async () => {
     try {
-      const [empSnap, userSnap] = await Promise.all([
+      const [empSnap, userSnap, locSnap] = await Promise.all([
         getDocs(collection(db, 'hr_employees')),
         getDocs(collection(db, 'users')),
+        getDocs(collection(db, 'hr_locations')).catch(() => null),
       ])
+      const us = []; userSnap.forEach(d => us.push({ id: d.id, name: d.data().name || d.data().email || d.id, email: d.data().email || '' }))
+      setAppUsers(us.sort((a, b) => a.name.localeCompare(b.name)))
+      const ls = []; if (locSnap) locSnap.forEach(d => ls.push({ id: d.id, name: d.data().name || d.id }))
+      setLocations(ls.sort((a, b) => a.name.localeCompare(b.name)))
       const data = []
       empSnap.forEach(d => data.push({ id: d.id, ...d.data() }))
       data.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
@@ -57,6 +65,7 @@ export default function Employees() {
       salary: e.salary ?? '', active: e.active !== false,
       basicSalary: e.basicSalary ?? '', servesCompany: e.servesCompany || 'UIPL', pfApplicable: e.pfApplicable === true, pfOnActual: e.pfOnActual === true, uan: e.uan || '', pfMemberId: e.pfMemberId || '',
       esicApplicable: e.esicApplicable === true, esicIpNumber: e.esicIpNumber || '',
+      userId: e.userId || '', locationId: e.locationId || '', managerUserId: e.managerUserId || '', shiftStart: e.shiftStart || '',
     })
     setShowForm(true)
   }
@@ -206,6 +215,29 @@ export default function Employees() {
                   <input type="text" value={form.esicIpNumber} onChange={e => set('esicIpNumber', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm" /></div>}
               </div>
               <p className="text-xs text-slate-400">Nothing is deducted unless you tick PF or ESIC here. Rates are in Finance → Payroll → Statutory rates.</p>
+            </div>
+            <div className="col-span-2 rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Attendance (punch in / out)</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">App login of this person</label>
+                  <select value={form.userId} onChange={e => set('userId', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="">Match by e-mail address</option>
+                    {appUsers.map(u => <option key={u.id} value={u.id}>{u.name}{u.email ? ` — ${u.email}` : ''}</option>)}
+                  </select></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">Work location (punch must be within it)</label>
+                  <select value={form.locationId} onChange={e => set('locationId', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="">None — punches are recorded but flagged</option>
+                    {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">Reporting manager (told about late arrivals)</label>
+                  <select value={form.managerUserId} onChange={e => set('managerUserId', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="">None — the admins are told</option>
+                    {appUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">Own shift start (optional)</label>
+                  <input type="time" value={form.shiftStart} onChange={e => set('shiftStart', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+                  <p className="text-xs text-slate-400 mt-1">Blank = the location's shift start.</p></div>
+              </div>
             </div>
             <div className="flex items-center gap-2 mt-2">
               <input type="checkbox" checked={form.active} onChange={e => set('active', e.target.checked)} id="emp-active" />

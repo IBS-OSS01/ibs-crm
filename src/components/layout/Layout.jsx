@@ -9,6 +9,7 @@ import ProjectsApp from '../../apps/projects/ProjectsApp.jsx'
 import FinanceApp from '../../apps/finance/FinanceApp.jsx'
 import SalesEngApp from '../../apps/saleseng/SalesEngApp.jsx'
 import TaskQuickAdd from '../tasks/TaskQuickAdd.jsx'
+import PunchBar from '../attendance/PunchBar.jsx'
 import { APP_VERSION_LABEL } from '../../version'
 import { useBrand } from '../../lib/brand.js'
 
@@ -205,6 +206,8 @@ export default function Layout() {
       </div>
 
       {showQuickTask && <TaskQuickAdd onClose={() => setShowQuickTask(false)} />}
+
+      <PunchBar />
 
       <div className="flex-1 overflow-hidden">
         <Routes>

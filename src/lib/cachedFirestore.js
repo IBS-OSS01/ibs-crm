@@ -31,3 +31,4 @@ export const getCachedSnap = b.getCachedSnap
 export const clearDataCache = b.clearDataCache
 export const dataCacheInfo = b.dataCacheInfo
 export const dropCollectionCache = b.dropCollectionCache
+export const callWorker = b.callWorker

@@ -5,6 +5,8 @@ import HRDashboard from './pages/HRDashboard.jsx'
 import Employees from './pages/Employees.jsx'
 import EmployeeProfile from './pages/EmployeeProfile.jsx'
 import Attendance from './pages/Attendance.jsx'
+import TeamAttendance from './pages/TeamAttendance.jsx'
+import Locations from './pages/Locations.jsx'
 import Leaves from './pages/Leaves.jsx'
 import Salary from './pages/Salary.jsx'
 import SalaryRevision from './pages/SalaryRevision.jsx'
@@ -27,6 +29,8 @@ export default function HRApp() {
     { label: '📊 Dashboard',     path: '/hr',               match: (p) => p === '/hr' || p === '/hr/' },
     { label: '👤 Employees',     path: '/hr/employees',     match: (p) => p.startsWith('/hr/employees') },
     { label: '📅 Attendance',    path: '/hr/attendance',    match: (p) => p.startsWith('/hr/attendance') },
+    { label: '👥 Team Attendance', path: '/hr/team-attendance', match: (p) => p.startsWith('/hr/team-attendance') },
+    { label: '📍 Locations',     path: '/hr/locations',     match: (p) => p.startsWith('/hr/locations') },
     { label: '🏖️ Leaves',       path: '/hr/leaves',        match: (p) => p.startsWith('/hr/leaves') },
     { label: '💵 Salary',          path: '/hr/salary',           match: (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision') },
     { label: '📈 Salary Revision', path: '/hr/salary-revision',  match: (p) => p.startsWith('/hr/salary-revision') },
@@ -55,6 +59,8 @@ export default function HRApp() {
           <Route path="/employees"        element={<Employees />} />
           <Route path="/employee/:id"     element={<EmployeeProfile />} />
           <Route path="/attendance"       element={<Attendance />} />
+          <Route path="/team-attendance"  element={<TeamAttendance />} />
+          <Route path="/locations"        element={<Locations />} />
           <Route path="/leaves"           element={<Leaves />} />
           <Route path="/salary"           element={<Salary />} />
           <Route path="/salary-revision"  element={<SalaryRevision />} />

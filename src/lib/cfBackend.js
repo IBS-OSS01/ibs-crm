@@ -409,3 +409,5 @@ export async function importDocs(col, docs, onProgress) {
 }
 export const countInCloudflare = async (col) => (await api('/v1/count', { col })).n
 export async function idsInCloudflare(col) { const { docs } = await fetchAll(col); return new Set(docs.keys()) }
+// Calls a Worker endpoint that is not a plain document read/write (for example /v1/punch). Never repeated automatically.
+export const callWorker = (path, body) => api(path, body, { retry: false })
