@@ -1,9 +1,11 @@
 // Builds a clean, white-labelled copy of the app for a new customer: none of the original company's data,
 // keys, addresses or accounts — just the code, blank config, and a setup guide.
 //
-//   node scripts/make-customer-package.mjs <outDir> [--name "Customer Name"] [--force]
+//   node scripts/make-customer-package.mjs <outDir> [--name "Customer Name"] [--entity-name "Company Name"] [--without-saleseng] [--force] [--with-firebase]
 //
-// Nothing is deployed and nothing is sent anywhere; the customer's Firebase / Cloudflare / e-mail details are filled in later
+// By default the package has its OWN sign-in (username + password kept in the customer's Cloudflare D1 — no Firebase at all);
+// package-variants/own-signin/apply.mjs converts the copied source. --with-firebase builds the older edition that signs in through the customer's Firebase project.
+// Nothing is deployed and nothing is sent anywhere; the customer's Cloudflare / e-mail details are filled in later
 // (see the README written into the package).
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -14,12 +16,17 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const flag = (n) => args.includes(n)
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined }
-const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--name')
+const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--name' && args[i - 1] !== '--domain' && args[i - 1] !== '--entity-name')
 if (!outDir) {
-  console.error('Usage: node scripts/make-customer-package.mjs <outDir> [--name "Customer Name"] [--force]')
+  console.error('Usage: node scripts/make-customer-package.mjs <outDir> [--name "Customer Name"] [--domain erp.their-company.com] [--entity-name "Company Name"] [--without-saleseng] [--force] [--with-firebase]')
   process.exit(1)
 }
 const customer = opt('--name') || 'the customer'
+const domain = (opt('--domain') || '').trim().toLowerCase()
+if (domain && !/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)) { console.error(`--domain "${domain}" is not a valid host name.`); process.exit(1) }
+const entityName = (opt('--entity-name') || '').trim()
+const withoutSaleseng = flag('--without-saleseng')
+const OWN = !flag('--with-firebase')
 const out = path.resolve(outDir)
 if (out === root || out.startsWith(root + path.sep)) { console.error('Output folder must be outside the project.'); process.exit(1) }
 if (fs.existsSync(out) && fs.readdirSync(out).length) {
@@ -32,7 +39,7 @@ if (fs.existsSync(out) && fs.readdirSync(out).length) {
 const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, maxBuffer: 64 * 1024 * 1024 })
   .toString('utf8').split('\0').filter(Boolean)
 
-const EXCLUDE_DIRS = ['docs/', '.claude/', 'tools/', 'infrastructure/', 'scripts/', 'tests/', 'backend/', 'frontend/', 'mobile/', 'services/', 'dist/', 'node_modules/', 'cloudflare/node_modules/', '.firebase/']
+const EXCLUDE_DIRS = ['docs/', '.claude/', 'tools/', 'infrastructure/', 'scripts/', 'tests/', 'backend/', 'frontend/', 'mobile/', 'services/', 'dist/', 'node_modules/', 'cloudflare/node_modules/', '.firebase/', 'package-variants/']
 const EXCLUDE_FILES = new Set([
   'statistics.txt', 'run.bat', 'project_structure.txt', 'CHANGELOG.md', 'LICENSE', 'README.md', '.firebaserc', 'firebase.json',
   'firestore.rules', 'firestore.indexes.json', 'cloudflare/README.md', 'cloudflare/wrangler.toml',
@@ -89,7 +96,7 @@ export const BRAND = {
 }
 `)
 
-rewrite('src/lib/firebase-config.js', (s) => s.replace(/(env\.VITE_FIREBASE_\w+\s*\|\|\s*)(["'])[^"']*\2/g, '$1""'))
+if (!OWN) rewrite('src/lib/firebase-config.js', (s) => s.replace(/(env\.VITE_FIREBASE_\w+\s*\|\|\s*)(["'])[^"']*\2/g, '$1""'))
 rewrite('src/lib/apiConfig.js', (s) => s.replace(/(\|\|\s*)'https?:\/\/[^']*'/, "$1''"))
 write('src/apps/finance/utils/companyDefaults.js', `// Starting values for Finance → Company Settings. Empty on a customer installation: the admin types the company's own details in.
 export const COMPANY_DEFAULTS = {}
@@ -113,6 +120,7 @@ pkg.name = `ibs-${slug}`
 pkg.version = '1.0.0'
 write('package.json', JSON.stringify(pkg, null, 2) + '\n')
 
+if (!OWN) {
 write('firebase.json', JSON.stringify({
   hosting: {
     public: 'dist',
@@ -275,6 +283,18 @@ write('cloudflare/README.md', [
   '- `migrations/` — only for a database created from an older `schema.sql`: run each file once, in order, **before** deploying a newer Worker (`npx wrangler d1 execute ibs-data --remote --file=migrations/001-delta-sync.sql`)',
   '',
 ].join('\n'))
+
+} else {
+  // Own sign-in edition: replaces the Firebase-specific parts above and writes the Cloudflare-only project files.
+  const { applyOwnSignin } = await import('../package-variants/own-signin/apply.mjs')
+  applyOwnSignin({ out, customer, domain })
+}
+
+if (entityName || withoutSaleseng) {
+  // One-company edition: the second entity's names disappear from every screen; optionally the Sales Engineering module is removed.
+  const { applySingleEntity } = await import('../package-variants/single-entity/apply.mjs')
+  applySingleEntity({ out, name: entityName || customer, withoutSaleseng })
+}
 
 // ── 4. Self-check: nothing of the original company may be left ───────────────
 const FORBIDDEN = [/udishtha/i, /uipl-erp/i, /sankharbanda/i, /3uqAo5easMGfnJi78/, /AIzaSy[\w-]{20,}/, /operations@/i, /d1500240/, /service_nanuhzc/, /template_0op9m3x/, /template_514dw5r/, /27AADCU8036C1ZF/, /AADCU8036C/]

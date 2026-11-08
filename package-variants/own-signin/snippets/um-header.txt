@@ -1,0 +1,6 @@
+const emptyForm = { name: '', username: '', email: '', password: '', role: 'user', departments: [], companies: ['UIPL'], moduleRights: { ...DEFAULT_MODULE_RIGHTS } }
+
+// A login link is shown to the admin once; put it on the clipboard too when the browser allows.
+const copyText = (t) => { try { navigator.clipboard && navigator.clipboard.writeText(t) } catch { /* the link is also shown on screen */ } }
+const USERNAME_RE = /^[a-z0-9][a-z0-9._@-]{2,63}$/
+

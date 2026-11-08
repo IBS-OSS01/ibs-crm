@@ -1,0 +1,27 @@
+  // Forgotten password: make a fresh one-time link for this person (valid 7 days, works once). They open it and choose a new password.
+  const handleResetPassword = async (u) => {
+    if (!u.username) { setError('This person has no login yet — click Edit, enter a username and save.'); return }
+    if (!window.confirm(`Make a new password link for ${u.name || u.username}?\n\nTheir current password keeps working until they use the link.`)) return
+    setError(''); setSuccess('')
+    try {
+      const r = await inviteLogin({ username: u.username, uid: u.id })
+      const link = setupLink(r.setupToken)
+      copyText(link)
+      setSuccess(`Password link for ${u.username} (works once, valid 7 days — send it to them): ${link}`)
+    } catch (err) { setError('Error: ' + err.message) }
+  }
+
+  // Removing a person deletes their login and their profile: they are signed out at their next request and cannot sign back in.
+  const handleDelete = async (u) => {
+    if (!window.confirm(`Remove ${u.name || u.username || u.email} from the app? They will lose all access.`)) return
+    setError(''); setSuccess('')
+    try {
+      await removeLogin(u.id)
+      await deleteDoc(doc(db, 'users', u.id))
+      setUsers(prev => prev.filter(x => x.id !== u.id))
+      setSuccess(`${u.name || u.username} was removed.`)
+    } catch (err) {
+      setError('Error: ' + err.message)
+    }
+  }
+

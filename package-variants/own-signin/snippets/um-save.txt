@@ -1,0 +1,73 @@
+  const handleSave = async (e) => {
+    e.preventDefault()
+    setError(''); setSuccess('')
+    const username = form.username.trim().toLowerCase()
+    if (!form.name || !username) { setError('Name and username are required.'); return }
+    if (!USERNAME_RE.test(username)) { setError('A username is 3-64 letters, digits or . _ - @ (no spaces).'); return }
+    if (form.password && form.password.length < 8) { setError('A password needs at least 8 characters — or leave it empty and send them the password link.'); return }
+
+    // Duplicate checks
+    const dupName = users.find(u => u.id !== editing && (u.name || '').trim().toLowerCase() === form.name.trim().toLowerCase())
+    if (dupName) { setError(`A user named "${dupName.name}" already exists. Use a unique full name.`); return }
+    const dupUser = users.find(u => u.id !== editing && (u.username || '').toLowerCase() === username)
+    if (dupUser) { setError(`Username "${username}" is already used by ${dupUser.name || 'another user'}.`); return }
+
+    setSaving(true)
+    try {
+      // Derive departments from moduleRights for backward compat with rest of app
+      const departments = MODULES.filter(m => form.moduleRights[m] && form.moduleRights[m] !== 'none')
+      const contact = form.email.trim()
+      if (editing) {
+        const before = users.find(u => u.id === editing) || {}
+        let note = ''
+        if (!before.username) {                       // a profile that has no login yet: create it now
+          const r = await inviteLogin({ username, uid: editing, password: form.password || undefined })
+          if (r.setupToken) { const link = setupLink(r.setupToken); copyText(link); note = ` Password link for ${username} (works once, valid 7 days): ${link}` }
+        } else if (username !== before.username) {
+          await renameLogin(editing, username)
+          note = ` Their username is now "${username}".`
+        }
+        await updateDoc(doc(db, 'users', editing), {
+          name: form.name,
+          username,
+          email: contact,
+          role: form.role,
+          departments,
+          moduleRights: form.moduleRights,
+          companies: form.companies,
+          updatedAt: new Date().toISOString(),
+        })
+        setUsers(prev => prev.map(u => u.id === editing ? { ...u, name: form.name, username, email: contact, role: form.role, departments, moduleRights: form.moduleRights, companies: form.companies } : u))
+        setSuccess('User updated.' + note)
+      } else {
+        const r = await inviteLogin({ username, password: form.password || undefined })
+        const uid = r.uid
+        const profile = {
+          name: form.name,
+          username,
+          email: contact,
+          role: form.role,
+          departments,
+          moduleRights: form.moduleRights,
+          companies: form.companies,
+          active: true,
+          createdAt: new Date().toISOString(),
+        }
+        try { await setDoc(doc(db, 'users', uid), profile) }
+        catch (err) { try { await removeLogin(uid) } catch { /* nothing more to undo */ } throw err }
+        setUsers(prev => [...prev, { id: uid, ...profile }])
+        if (r.setupToken) {
+          const link = setupLink(r.setupToken)
+          copyText(link)
+          setSuccess(`User created. Send ${form.name} this one-time link so they can choose a password (works once, valid 7 days): ${link}`)
+        } else {
+          setSuccess(`User created — tell ${form.name} their username (${username}) and the password you set.`)
+        }
+      }
+      setShowForm(false)
+      resetForm()
+    } catch (err) {
+      setError(err.code === 'username-already-in-use' ? 'That username is already taken.' : err.message)
+    } finally { setSaving(false) }
+  }
+
