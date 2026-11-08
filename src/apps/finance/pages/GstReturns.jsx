@@ -9,6 +9,7 @@ import { buildGstr1, gstr1Json, buildGstr3b, hsnSummary, itcRegister, reconcile2
 import { fmtAmt, fyRange, currentFY } from '../utils/financeConstants.js'
 import { downloadXlsx, downloadJson, printReport } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Badge, Empty, cardCls, inputCls, btnGhost, thCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['gstr1', 'GSTR-1'], ['gstr3b', 'GSTR-3B'], ['hsn', 'HSN Summary'], ['itc', 'ITC Register'], ['recon', 'GSTR-2B Reconciliation']]
 const monthRange = () => { const d = new Date(); const lm = new Date(d.getFullYear(), d.getMonth() - 1, 1); const le = new Date(d.getFullYear(), d.getMonth(), 0); const f = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; return { from: f(lm), to: f(le) } }
@@ -64,12 +65,12 @@ export default function GstReturns() {
   // ── exports ──
   const exportBar = (() => {
     if (tab === 'gstr1') return <div className="flex gap-2 flex-wrap">
-      <ExportBar onXlsx={() => downloadXlsx(`GSTR-1 ${company} ${period.from} to ${period.to}`, gstr1Sheets(g1))} />
+      <ExportBar onXlsx={() => downloadXlsx(`GSTR-1 ${companyLabel(company)} ${period.from} to ${period.to}`, gstr1Sheets(g1))} />
       <button className={btnGhost} disabled={noGst} onClick={() => downloadJson(`GSTR1_${cs.gstin}_${period.to.slice(5, 7)}${period.to.slice(0, 4)}`, gstr1Json(g1, { gstin: cs.gstin, to: period.to }))}>⬇ Portal JSON</button></div>
-    if (tab === 'gstr3b') return <div className="flex gap-2 flex-wrap"><button className={btnGhost} disabled={noGst} onClick={() => downloadJson(`GSTR3B_${cs.gstin}_${period.to.slice(5, 7)}${period.to.slice(0, 4)}`, gstr3bJson(g3, { gstin: cs.gstin, to: period.to }))}>⬇ Portal JSON</button><ExportBar onXlsx={() => downloadXlsx(`GSTR-3B ${company} ${period.from} to ${period.to}`, [{ name: 'GSTR-3B', rows: gstr3bRows(g3) }])} onPrint={() => printReport({ title: 'GSTR-3B working', subtitle: `${company} · ${period.from} to ${period.to}`, rows: gstr3bRows(g3) })} /></div>
-    if (tab === 'hsn') return <ExportBar onXlsx={() => downloadXlsx(`HSN Summary ${company} ${period.from} to ${period.to}`, [{ name: 'HSN', rows: hsnRows(hsn.rows, split) }])} onPrint={() => printReport({ title: 'HSN Summary', subtitle: `${company} · ${period.from} to ${period.to}`, rows: hsnRows(hsn.rows, split) })} />
-    if (tab === 'itc') return <ExportBar onXlsx={() => downloadXlsx(`ITC Register ${company} ${period.from} to ${period.to}`, [{ name: 'ITC', rows: itcRows(itc.rows) }])} onPrint={() => printReport({ title: 'ITC Register', subtitle: `${company} · ${period.from} to ${period.to}`, rows: itcRows(itc.rows) })} />
-    if (tab === 'recon' && recon) return <ExportBar onXlsx={() => downloadXlsx(`GSTR-2B Reconciliation ${company}`, reconSheets(recon))} />
+    if (tab === 'gstr3b') return <div className="flex gap-2 flex-wrap"><button className={btnGhost} disabled={noGst} onClick={() => downloadJson(`GSTR3B_${cs.gstin}_${period.to.slice(5, 7)}${period.to.slice(0, 4)}`, gstr3bJson(g3, { gstin: cs.gstin, to: period.to }))}>⬇ Portal JSON</button><ExportBar onXlsx={() => downloadXlsx(`GSTR-3B ${companyLabel(company)} ${period.from} to ${period.to}`, [{ name: 'GSTR-3B', rows: gstr3bRows(g3) }])} onPrint={() => printReport({ title: 'GSTR-3B working', subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: gstr3bRows(g3) })} /></div>
+    if (tab === 'hsn') return <ExportBar onXlsx={() => downloadXlsx(`HSN Summary ${companyLabel(company)} ${period.from} to ${period.to}`, [{ name: 'HSN', rows: hsnRows(hsn.rows, split) }])} onPrint={() => printReport({ title: 'HSN Summary', subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: hsnRows(hsn.rows, split) })} />
+    if (tab === 'itc') return <ExportBar onXlsx={() => downloadXlsx(`ITC Register ${companyLabel(company)} ${period.from} to ${period.to}`, [{ name: 'ITC', rows: itcRows(itc.rows) }])} onPrint={() => printReport({ title: 'ITC Register', subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: itcRows(itc.rows) })} />
+    if (tab === 'recon' && recon) return <ExportBar onXlsx={() => downloadXlsx(`GSTR-2B Reconciliation ${companyLabel(company)}`, reconSheets(recon))} />
     return null
   })()
 

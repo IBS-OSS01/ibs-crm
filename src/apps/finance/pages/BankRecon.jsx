@@ -21,6 +21,7 @@ import { fmtAmt, todayStr } from '../utils/financeConstants.js'
 import { downloadXlsx } from '../utils/exportUtils.js'
 import { readSheetFile } from '../utils/readSheetFile.js'
 import { ReportShell, CompanyToggle, ExportBar, Badge, Empty, cardCls, inputCls, thCls, btnPrimary, btnGhost, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const Th = ({ children, right }) => <th className={`${thCls} ${right ? 'text-right' : 'text-left'}`}>{children}</th>
 
@@ -183,7 +184,7 @@ export default function BankRecon() {
 
   return (
     <ReportShell title="Bank Reconciliation" loading={loading} subtitle="Match the bank's statement to your bank book and see what has not cleared."
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(`Bank reconciliation ${company} ${asOf}`, [
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(`Bank reconciliation ${companyLabel(company)} ${asOf}`, [
         { name: 'Summary', rows: [['Item', 'Amount'], ['Balance as per books', rec.bookBalance], ['Less: deposits not yet credited by bank', -rec.depositsInTransit], ['Add: cheques / payments not yet debited by bank', rec.chequesOutstanding], ['Add: bank credits not in books', rec.bankOnlyNet], ['Expected bank balance', rec.expected], ['Balance per bank statement', rec.stmtBalance ?? ''], ['Difference', rec.difference ?? '']] },
         { name: 'Uncleared in books', rows: [['Date', 'Voucher', 'Particulars', 'Deposit', 'Payment'], ...rec.uncleared.map(e => [e.date, e.number, e.party, e.debit, e.credit])] },
         { name: 'Not in books', rows: [['Date', 'Description', 'Ref', 'Withdrawal', 'Deposit'], ...rec.bankOnly.map(s => [s.date, s.description, s.ref, s.debit, s.credit])] }])} />}

@@ -7,6 +7,7 @@ import { poProgress } from '../utils/purchaseOrders.js'
 import { fmtAmt, todayStr, fyRange, currentFY, r2, num } from '../utils/financeConstants.js'
 import { downloadXlsx, printReport } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Empty, Badge, cardCls, inputCls, thCls, btnPrimary } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['summary', 'Stock Summary'], ['ledger', 'Item Ledger (In / Out)'], ['movement', 'Movement Analysis'], ['godown', 'Godown-wise'], ['reorder', 'Reorder Status'], ['orders', 'Pending Purchase Orders']]
 const Th = ({ children, right }) => <th className={`${thCls} ${right ? 'text-right' : 'text-left'}`}>{children}</th>
@@ -103,7 +104,7 @@ export default function StockReports() {
 
   return (
     <ReportShell title={label} loading={loading} subtitle="Inventory in and out, valued at weighted-average or FIFO cost (set per item)."
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(`${label} ${company}`, [{ name: label.slice(0, 30), rows: sheets() }])} onPrint={() => printReport({ title: label, subtitle: `${company} · ${tab === 'ledger' || tab === 'movement' ? `${period.from} to ${period.to}` : `as of ${asOf}`}`, rows: sheets() })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(`${label} ${companyLabel(company)}`, [{ name: label.slice(0, 30), rows: sheets() }])} onPrint={() => printReport({ title: label, subtitle: `${companyLabel(company)} · ${tab === 'ledger' || tab === 'movement' ? `${period.from} to ${period.to}` : `as of ${asOf}`}`, rows: sheets() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm flex-wrap">
@@ -200,7 +201,7 @@ export default function StockReports() {
 
       {tab === 'orders' && (
         <div className="space-y-3">
-          {orders.length === 0 && <Empty>No purchase orders for {company}. Create one from Vouchers → Purchase Order.</Empty>}
+          {orders.length === 0 && <Empty>No purchase orders for {companyLabel(company)}. Create one from Vouchers → Purchase Order.</Empty>}
           {orders.map(o => (
             <div key={o.po.id} className={`${cardCls} p-4 space-y-2`}>
               <div className="flex items-center justify-between gap-3 flex-wrap">

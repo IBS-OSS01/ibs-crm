@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react'
 import { collection, getDocs, doc, updateDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { visibleCompanies, companyLabel } from '../../../lib/companyNames'
 
 const MODULES = ['CRM', 'SERVICES', 'HR', 'PROJECTS', 'FINANCE', 'SALESENG']
 const MODULE_LABELS = { CRM: 'CRM', SERVICES: 'Services', HR: 'HR', PROJECTS: 'Projects', FINANCE: 'Finance', SALESENG: 'Sales Eng' }
-const COMPANIES = ['UIPL', 'Wayzim']
+const COMPANIES = visibleCompanies(['UIPL', 'Wayzim'])
 
 const RIGHTS_CYCLE = ['none', 'view', 'edit']
 const RIGHTS_CFG = {
@@ -209,14 +210,14 @@ export default function Permissions() {
                           <button
                             key={c}
                             onClick={() => toggleCompany(u.id, c)}
-                            title={`Toggle ${c} access`}
+                            title={`Toggle ${companyLabel(c)} access`}
                             className={`px-1.5 py-0.5 rounded-lg text-xs font-medium border transition ${
                               active
                                 ? c === 'Wayzim' ? 'bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-200' : 'bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-200'
                                 : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200'
                             }`}
                           >
-                            {c}
+                            {companyLabel(c)}
                           </button>
                         )
                       })}

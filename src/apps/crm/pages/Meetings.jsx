@@ -3,6 +3,7 @@ import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import ActivityFeedModal from '../components/ActivityFeedModal.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const STAGE_COLORS = {
@@ -269,7 +270,7 @@ export default function Meetings() {
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                         <span className={`text-xs font-bold px-1.5 py-0.5 rounded-lg ${stageColor}`}>{STAGE_LABELS[group.stage] || group.stage}</span>
-                        <span className={`text-xs font-bold px-1.5 py-0.5 rounded-lg ${coColor}`}>{group.company}</span>
+                        <span className={`text-xs font-bold px-1.5 py-0.5 rounded-lg ${coColor}`}>{companyLabel(group.company)}</span>
                         {group.mgName && <span className="text-xs text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-lg">⭐ {group.mgName}</span>}
                       </div>
                     </div>

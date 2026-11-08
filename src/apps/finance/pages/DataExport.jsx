@@ -7,6 +7,7 @@ import { computeAccountBalances } from '../utils/ledger.js'
 import { fyRange, currentFY, todayStr, VOUCHER_TYPES, kindOfSource } from '../utils/financeConstants.js'
 import { downloadXlsx } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, DateRange, cardCls, btnPrimary, btnGhost } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const save = (name, text, type = 'application/xml') => {
   const url = URL.createObjectURL(new Blob([text], { type }))
@@ -28,7 +29,7 @@ export default function DataExport() {
   const excelAll = () => {
     const idx = buildVoucherIndex(raw).filter(e => e.company === company && e.date >= period.from && e.date <= period.to && !e.cancelled)
     const tb = computeAccountBalances(allLines, accounts, { company, asOfDate: period.to })
-    downloadXlsx(`Books ${company} ${period.from} to ${period.to}`, [
+    downloadXlsx(`Books ${companyLabel(company)} ${period.from} to ${period.to}`, [
       { name: 'Vouchers', rows: [['Date', 'Type', 'Number', 'Party', 'Amount', 'Narration'], ...idx.map(e => [e.date, VOUCHER_TYPES[e.kind]?.label || e.memoLabel || e.kind, e.number, e.partyName, e.amount, e.narration])] },
       { name: 'Ledger lines', rows: [['Date', 'Voucher type', 'Voucher', 'Account code', 'Account', 'Party', 'Debit', 'Credit', 'Narration'], ...allLines.filter(l => l.company === company && l.date >= period.from && l.date <= period.to).sort((a, b) => a.date.localeCompare(b.date)).map(l => [l.date, VOUCHER_TYPES[kindOfSource(l.sourceType)]?.label || l.sourceType, l.sourceDocNumber, l.accountCode, l.accountName, l.partyName || '', l.debit, l.credit, l.description || ''])] },
       { name: 'Trial balance', rows: [['Code', 'Account', 'Type', 'Debit', 'Credit'], ...tb.sort((a, b) => a.code.localeCompare(b.code)).map(r => [r.code, r.name, r.type, r.debit, r.credit])] },

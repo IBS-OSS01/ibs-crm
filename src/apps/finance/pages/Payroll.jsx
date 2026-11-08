@@ -13,6 +13,7 @@ import { payrollByProject } from '../utils/projectPnl.js'
 import { fmtAmt, fyList, currentFY, todayStr, num, r2 } from '../utils/financeConstants.js'
 import { cashBankOptions, Field } from '../components/formShared.jsx'
 import { ReportShell, CompanyToggle, Badge, Empty, cardCls, inputCls, formInputCls, thCls, btnPrimary, btnGhost, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['post', 'Post payroll'], ['dues', 'PF & ESIC dues'], ['rates', 'Statutory rates']]
 const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -120,7 +121,7 @@ export default function Payroll() {
 
       {tab === 'post' && (
         <>
-          {slips.length === 0 && <Empty>No salary slips for {company} in {ml(month)}. Generate them in HR → Salary first (UIPL is the employer of all staff, including those who serve Wayzim).</Empty>}
+          {slips.length === 0 && <Empty>No salary slips for {companyLabel(company)} in {ml(month)}. Generate them in HR → Salary first (the company is the employer of all staff).</Empty>}
           {slips.length > 0 && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">

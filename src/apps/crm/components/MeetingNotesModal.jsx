@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { doc, updateDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { companyLabel } from '../../../lib/companyNames'
 
 const STAGES = [
   { id: 'lead',     label: 'Lead' },
@@ -142,7 +143,7 @@ export default function MeetingNotesModal({ deal, onClose, onDealUpdate }) {
                   placeholder="Mr. Sharma, Purchase Head" />
               </div>
               <div>
-                <label className={lbl}>UIPL / Our Team</label>
+                <label className={lbl}>{companyLabel('UIPL')} / Our Team</label>
                 <input className={inp} value={form.uiplAttendees} onChange={f('uiplAttendees')}
                   placeholder="Sandeep, Rutvi" />
               </div>

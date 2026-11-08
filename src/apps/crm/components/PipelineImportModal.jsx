@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react'
 import { collection, addDoc, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { SINGLE_COMPANY, companyLabel } from '../../../lib/companyNames'
 
 // ── Stage normaliser ─────────────────────────────────────────────────────────
 const normaliseStage = (raw = '') => {
@@ -57,7 +58,7 @@ const DEAL_FIELDS = [
   { key: 'customerName',   label: 'Customer Name',       aliases: ['customer', 'client', 'company', 'account'] },
   { key: 'stage',          label: 'Stage',               aliases: ['stage', 'status', 'phase', 'pipeline'] },
   { key: 'value',          label: 'Value (₹)',           aliases: ['value', 'amount', 'revenue', 'price', '₹', 'inr', 'budget'] },
-  { key: 'company',        label: 'Company (UIPL/Wayzim)', aliases: ['company', 'entity', 'brand'] },
+  { key: 'company',        label: SINGLE_COMPANY ? 'Company' : `Company (${companyLabel('UIPL')}/${companyLabel('Wayzim')})`, aliases: ['company', 'entity', 'brand'] },
   { key: 'salesManager',   label: 'Sales Manager',       aliases: ['sales', 'assigned', 'owner', 'manager', 'person', 'rep'] },
   { key: 'identifiedDate', label: 'Identified Date',     aliases: ['identified', 'created', 'start', 'date', 'from'] },
   { key: 'closingDate',    label: 'Expected Close Date', aliases: ['close', 'closing', 'expected', 'target', 'end', 'due'] },
@@ -75,7 +76,7 @@ const CUSTOMER_FIELDS = [
   { key: 'city',        label: 'City',            aliases: ['city', 'town', 'district'] },
   { key: 'state',       label: 'State',           aliases: ['state', 'province'] },
   { key: 'gstin',       label: 'GSTIN',           aliases: ['gst', 'gstin', 'gst no', 'gstin number'] },
-  { key: 'company',     label: 'Entity (UIPL/Wayzim)', aliases: ['entity', 'brand', 'company'] },
+  { key: 'company',     label: SINGLE_COMPANY ? 'Entity' : `Entity (${companyLabel('UIPL')}/${companyLabel('Wayzim')})`, aliases: ['entity', 'brand', 'company'] },
 ]
 
 const SITE_FIELDS = [
@@ -88,7 +89,7 @@ const SITE_FIELDS = [
   { key: 'contactName',  label: 'Site Contact',     aliases: ['contact', 'person', 'poc', 'engineer'] },
   { key: 'contactPhone', label: 'Contact Phone',    aliases: ['phone', 'mobile', 'number'] },
   { key: 'notes',        label: 'Notes',            aliases: ['notes', 'remark', 'comment'] },
-  { key: 'company',      label: 'Entity (UIPL/Wayzim)', aliases: ['entity', 'brand', 'company'] },
+  { key: 'company',      label: SINGLE_COMPANY ? 'Entity' : `Entity (${companyLabel('UIPL')}/${companyLabel('Wayzim')})`, aliases: ['entity', 'brand', 'company'] },
 ]
 
 const TYPES = {

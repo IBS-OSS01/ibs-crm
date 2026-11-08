@@ -6,6 +6,7 @@ import { VOUCHER_TYPES, kindOfSource, fmtAmt, fyRange, currentFY } from '../util
 import { downloadXlsx, downloadCsv, printReport } from '../utils/exportUtils.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, DrCr, Badge, inputCls, cardCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 export default function CashBankBook() {
   const { raw, allLines, loading, reload } = useFinanceData()
@@ -39,12 +40,12 @@ export default function CashBankBook() {
     ['', '', '', 'Opening balance', '', '', stmt.opening],
     ...stmt.rows.map(r => [r.date, r.docNo, VOUCHER_TYPES[kindOfSource(r.sourceType)]?.label || r.sourceType, r.particulars, r.debit || '', r.credit || '', r.balance]),
     ['', '', '', 'Closing balance', stmt.totalDebit, stmt.totalCredit, stmt.closing]]
-  const title = `${cur.label} book — ${company} ${period.from} to ${period.to}`
+  const title = `${cur.label} book — ${companyLabel(company)} ${period.from} to ${period.to}`
 
   return (
     <ReportShell title="Cash / Bank Book" subtitle="Receipts and payments through each bank account and cash, with running balance."
       loading={loading}
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Book', rows: sheet() }])} onCsv={() => downloadCsv(title, sheet())} onPrint={() => printReport({ title: cur.label, subtitle: `${company} · ${period.from} to ${period.to}`, rows: sheet() })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Book', rows: sheet() }])} onCsv={() => downloadCsv(title, sheet())} onPrint={() => printReport({ title: cur.label, subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: sheet() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={c => { setCompany(c); setSel('all-bank') }} />
         <DateRange from={period.from} to={period.to} onChange={setPeriod} />

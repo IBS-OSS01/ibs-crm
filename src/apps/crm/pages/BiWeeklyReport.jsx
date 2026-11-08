@@ -3,6 +3,7 @@ import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import PptxGenJS from 'pptxgenjs'
+import { SINGLE_COMPANY, companyLabel } from '../../../lib/companyNames'
 
 const OPEN_STAGES = ['lead', 'prebid', 'bid', 'closing']         // pipeline funnel stages
 const ACTIVE_STAGES = ['lead', 'prebid', 'bid', 'closing', 'hold'] // all non-closed stages
@@ -87,7 +88,7 @@ const getValueINR = d => Number(d.valueINR) || Number(d.value) || 0
 
 /**
  * config: {
- *   companyFilter: 'UIPL' | 'Wayzim'
+ *   companyFilter: 'UIPL' | 'Wayzim'   (stored key; the printed name comes from companyLabel)
  *   companyLabel:  string  (display name)
  *   getVal:        (deal) => number
  *   fmtVal:        (number) => string
@@ -102,7 +103,7 @@ async function buildPPT(allDeals, userProfile, config) {
 
   // Filter to this company
   const deals = allDeals.filter(d =>
-    config.companyFilter === 'UIPL' ? d.company === 'UIPL' : d.company !== 'UIPL'
+    SINGLE_COMPANY ? true : config.companyFilter === 'UIPL' ? d.company === 'UIPL' : d.company !== 'UIPL'
   )
 
   const { weekNum, range } = getBiWeeklyPeriod()
@@ -455,24 +456,24 @@ async function buildPPT(allDeals, userProfile, config) {
 
 const UIPL_CFG = {
   companyFilter:  'UIPL',
-  companyLabel:   'UIPL',
+  companyLabel:   companyLabel('UIPL'),
   getVal:         getValueINR,
   fmtVal:         fmtINR_ppt,
   currencyLabel:  'INR',
   accentHex:      '1D4ED8',
   accentPaleHex:  'EFF6FF',
-  filePrefix:     'BiWeekly-UIPL',
+  filePrefix:     'BiWeekly-' + companyLabel('UIPL').replace(/[^A-Za-z0-9]+/g, ''),
 }
 
 const WAYZIM_CFG = {
   companyFilter:  'Wayzim',
-  companyLabel:   'Wayzim Technology Co Ltd',
+  companyLabel:   companyLabel('Wayzim', { long: true }),
   getVal:         getValueUSD,
   fmtVal:         fmtUSD_ppt,
   currencyLabel:  'USD',
   accentHex:      '7C3AED',
   accentPaleHex:  'F5F0FF',
-  filePrefix:     'BiWeekly-Wayzim',
+  filePrefix:     'BiWeekly-' + companyLabel('Wayzim').replace(/[^A-Za-z0-9]+/g, ''),
 }
 
 // ── COMPONENT ─────────────────────────────────────────────────────────────────
@@ -529,8 +530,8 @@ export default function BiWeeklyReport() {
     return true
   }), [deals, isAdmin, uid, isWideViewer])
 
-  const uiplDeals   = useMemo(() => activeDeals.filter(d => d.company === 'UIPL'),   [activeDeals])
-  const wayzimDeals = useMemo(() => activeDeals.filter(d => d.company !== 'UIPL'),   [activeDeals])
+  const uiplDeals   = useMemo(() => activeDeals.filter(d => SINGLE_COMPANY || d.company === 'UIPL'),   [activeDeals])
+  const wayzimDeals = useMemo(() => activeDeals.filter(d => !SINGLE_COMPANY && d.company !== 'UIPL'),   [activeDeals])
 
   const uiplValTotal   = useMemo(() => uiplDeals.reduce((s, d) => s + getValueINR(d), 0),   [uiplDeals])
   const wayzimValTotal = useMemo(() => wayzimDeals.reduce((s, d) => s + getValueUSD(d), 0), [wayzimDeals])
@@ -601,17 +602,17 @@ export default function BiWeeklyReport() {
 
       {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>}
 
-      {/* Two report cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Report cards (one per company; a one-company installation has a single card) */}
+      <div className={`grid grid-cols-1 ${SINGLE_COMPANY ? '' : 'sm:grid-cols-2'} gap-4`}>
 
         {/* UIPL Report */}
         <div className="bg-white rounded-xl border-2 border-blue-200 p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xl">🏢</span>
-            <h3 className="text-base font-bold text-blue-800">UIPL Report</h3>
+            <h3 className="text-base font-bold text-blue-800">{companyLabel('UIPL')} Report</h3>
             <span className="ml-auto text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">INR ₹</span>
           </div>
-          <p className="text-xs text-slate-500 mb-4">Only UIPL opportunities · Values in Indian Rupees · {isAdmin || isWideViewer ? 'All salespeople' : 'Your opportunities only'}</p>
+          <p className="text-xs text-slate-500 mb-4">{SINGLE_COMPANY ? '' : `Only ${companyLabel('UIPL')} opportunities · `}Values in Indian Rupees · {isAdmin || isWideViewer ? 'All salespeople' : 'Your opportunities only'}</p>
 
           <div className="grid grid-cols-3 gap-2 mb-4">
             {[
@@ -633,21 +634,21 @@ export default function BiWeeklyReport() {
           >
             {genUIPL
               ? <><span className="animate-spin inline-block">⏳</span> Generating…</>
-              : <>📊 Generate UIPL Report ({uiplSlides} slides)</>}
+              : <>📊 Generate {companyLabel('UIPL')} Report ({uiplSlides} slides)</>}
           </button>
           {lastUIPL && <p className="text-xs text-green-600 mt-2 text-center">✅ Downloaded at {lastUIPL}</p>}
           {errUIPL  && <p className="text-xs text-red-600 mt-2">{errUIPL}</p>}
-          {uiplDeals.length === 0 && <p className="text-xs text-slate-400 mt-2 text-center">No active UIPL opportunities</p>}
+          {uiplDeals.length === 0 && <p className="text-xs text-slate-400 mt-2 text-center">No active {SINGLE_COMPANY ? '' : companyLabel('UIPL') + ' '}opportunities</p>}
         </div>
 
-        {/* Wayzim Report */}
-        <div className="bg-white rounded-xl border-2 border-purple-200 p-5 shadow-sm">
+        {/* Second company report (hidden in a one-company installation) */}
+        {!SINGLE_COMPANY && <div className="bg-white rounded-xl border-2 border-purple-200 p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xl">🌐</span>
-            <h3 className="text-base font-bold text-purple-800">Wayzim Report</h3>
+            <h3 className="text-base font-bold text-purple-800">{companyLabel('Wayzim')} Report</h3>
             <span className="ml-auto text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-semibold">USD $</span>
           </div>
-          <p className="text-xs text-slate-500 mb-4">Only Wayzim opportunities · Values in US Dollars · {isAdmin || isWideViewer ? 'All salespeople' : 'Your opportunities only'}</p>
+          <p className="text-xs text-slate-500 mb-4">Only {companyLabel('Wayzim')} opportunities · Values in US Dollars · {isAdmin || isWideViewer ? 'All salespeople' : 'Your opportunities only'}</p>
 
           <div className="grid grid-cols-3 gap-2 mb-4">
             {[
@@ -669,12 +670,12 @@ export default function BiWeeklyReport() {
           >
             {genWayzim
               ? <><span className="animate-spin inline-block">⏳</span> Generating…</>
-              : <>📊 Generate Wayzim Report ({wayzimSlides} slides)</>}
+              : <>📊 Generate {companyLabel('Wayzim')} Report ({wayzimSlides} slides)</>}
           </button>
           {lastWayzim && <p className="text-xs text-green-600 mt-2 text-center">✅ Downloaded at {lastWayzim}</p>}
           {errWayzim  && <p className="text-xs text-red-600 mt-2">{errWayzim}</p>}
-          {wayzimDeals.length === 0 && <p className="text-xs text-slate-400 mt-2 text-center">No active Wayzim opportunities</p>}
-        </div>
+          {wayzimDeals.length === 0 && <p className="text-xs text-slate-400 mt-2 text-center">No active {companyLabel('Wayzim')} opportunities</p>}
+        </div>}
       </div>
 
       {/* Combined preview table */}
@@ -682,8 +683,8 @@ export default function BiWeeklyReport() {
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <h3 className="text-sm font-bold text-slate-700">All Active Opportunities ({activeDeals.length})</h3>
           <div className="flex gap-3 text-xs text-slate-500">
-            <span className="text-blue-700 font-semibold">UIPL: {uiplDeals.length} opportunities</span>
-            <span className="text-purple-700 font-semibold">Wayzim: {wayzimDeals.length} opportunities</span>
+            <span className="text-blue-700 font-semibold">{companyLabel('UIPL')}: {uiplDeals.length} opportunities</span>
+            {!SINGLE_COMPANY && <span className="text-purple-700 font-semibold">{companyLabel('Wayzim')}: {wayzimDeals.length} opportunities</span>}
           </div>
         </div>
 
@@ -707,7 +708,7 @@ export default function BiWeeklyReport() {
                 {sortedActive.map(d => {
                   const today    = new Date().toISOString().slice(0, 10)
                   const isOverdue = d.closingDate && d.closingDate < today
-                  const isWayzim  = d.company !== 'UIPL'
+                  const isWayzim  = !SINGLE_COMPANY && d.company !== 'UIPL'
                   const valDisp   = isWayzim ? fmtUSD_ui(getValueUSD(d)) : fmtINR_ui(getValueINR(d))
                   return (
                     <tr key={d.id} className={`hover:bg-slate-50 ${isWayzim ? 'border-l-2 border-purple-300' : 'border-l-2 border-blue-300'}`}>
@@ -715,7 +716,7 @@ export default function BiWeeklyReport() {
                       <td className="px-3 py-2 text-slate-600 max-w-[160px] truncate hidden sm:table-cell">{d.customerName || '—'}</td>
                       <td className="px-2 py-2 text-center">
                         <span className={`px-1.5 py-0.5 rounded-lg text-xs font-bold ${isWayzim ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
-                          {isWayzim ? 'WTL' : 'UIPL'}
+                          {isWayzim ? 'WTL' : companyLabel('UIPL')}
                         </span>
                       </td>
                       <td className="px-2 py-2 text-center">
@@ -740,11 +741,11 @@ export default function BiWeeklyReport() {
       </div>
 
       {/* PPT slide map */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 ${SINGLE_COMPANY ? '' : 'sm:grid-cols-2'} gap-4`}>
         {[
-          { label: 'UIPL Report', slides: uiplSlides, weekNum, smSlides: uiplSMSlides, cls: 'border-blue-200', hcls: 'text-blue-700' },
-          { label: 'Wayzim Report', slides: wayzimSlides, weekNum, smSlides: wayzimSMSlides, cls: 'border-purple-200', hcls: 'text-purple-700' },
-        ].map((r, ri) => (
+          { label: `${companyLabel('UIPL')} Report`, slides: uiplSlides, weekNum, smSlides: uiplSMSlides, cls: 'border-blue-200', hcls: 'text-blue-700' },
+          { label: `${companyLabel('Wayzim')} Report`, slides: wayzimSlides, weekNum, smSlides: wayzimSMSlides, cls: 'border-purple-200', hcls: 'text-purple-700', second: true },
+        ].filter(r => !r.second || !SINGLE_COMPANY).map((r, ri) => (
           <div key={ri} className={`bg-slate-50 rounded-xl border ${r.cls} p-4`}>
             <h3 className={`text-xs font-bold uppercase tracking-wide mb-2 ${r.hcls}`}>{r.label} — PPT Slides</h3>
             <div className="flex flex-wrap gap-1.5">

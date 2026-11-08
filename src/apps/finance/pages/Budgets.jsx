@@ -10,6 +10,7 @@ import { fmtAmt, fyRange, fyList, currentFY, num } from '../utils/financeConstan
 import { downloadXlsx } from '../utils/exportUtils.js'
 import { Field } from '../components/formShared.jsx'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Empty, cardCls, inputCls, formInputCls, thCls, btnPrimary, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 export default function Budgets() {
   const { canWrite } = useFinancePerms()
@@ -36,7 +37,7 @@ export default function Budgets() {
 
   return (
     <ReportShell title="Budgets" loading={loading} subtitle="Set a yearly budget per account and compare it with actuals."
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(`Budget vs actual ${company} ${fy}`, [{ name: 'Budget', rows: [['Account', 'Cost centre', 'Budget (pro-rata)', 'Actual', 'Variance', 'Variance %'], ...report.map(r => [r.account.name, ccName(r.costCentreId) || '', r.budget, r.actual, r.variance, r.pct ?? ''])] }])} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(`Budget vs actual ${companyLabel(company)} ${fy}`, [{ name: 'Budget', rows: [['Account', 'Cost centre', 'Budget (pro-rata)', 'Actual', 'Variance', 'Variance %'], ...report.map(r => [r.account.name, ccName(r.costCentreId) || '', r.budget, r.actual, r.variance, r.pct ?? ''])] }])} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <select value={fy} onChange={e => { setFy(e.target.value); setPeriod(fyRange(e.target.value)) }} className={inputCls}>{fyList().map(x => <option key={x} value={x}>FY 20{x.slice(0, 2)}-{x.slice(3)}</option>)}</select>

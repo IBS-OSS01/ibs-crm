@@ -5,6 +5,7 @@ import { VOUCHER_TYPES, fmtAmt } from '../utils/financeConstants.js'
 import { downloadXlsx, downloadCsv, printReport } from '../utils/exportUtils.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Badge, Empty, inputCls, periodPresets, cardCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 export default function DayBook() {
   const { raw, allLines, loading, reload } = useFinanceData()
@@ -35,12 +36,12 @@ export default function DayBook() {
 
   const sheet = () => [['Date', 'Type', 'Voucher No', 'Particulars', 'Narration', 'Amount', 'Status'],
     ...rows.map(r => [r.date, VOUCHER_TYPES[r.kind]?.label || r.memoLabel || r.kind, r.number, r.partyName, r.narration, r.amount, r.cancelled ? 'Cancelled' : r.memo ? 'Not booked' : ''])]
-  const title = `Day Book — ${company} (${period.from} to ${period.to})`
+  const title = `Day Book — ${companyLabel(company)} (${period.from} to ${period.to})`
 
   return (
     <ReportShell title="Day Book" subtitle="Every voucher in date order, across sales, purchases, receipts, payments, notes and journals."
       loading={loading}
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Day Book', rows: sheet() }])} onCsv={() => downloadCsv(title, sheet())} onPrint={() => printReport({ title: 'Day Book', subtitle: `${company} · ${period.from} to ${period.to}`, rows: sheet() })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Day Book', rows: sheet() }])} onCsv={() => downloadCsv(title, sheet())} onPrint={() => printReport({ title: 'Day Book', subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: sheet() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <DateRange from={period.from} to={period.to} onChange={setPeriod} />
@@ -72,13 +73,13 @@ export default function DayBook() {
               <tr key={r.key} onClick={() => open(r)} className={`cursor-pointer hover:bg-blue-50/40 ${r.cancelled ? 'opacity-50 line-through' : ''} ${r.memo ? 'bg-slate-50/60' : ''}`}>
                 <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.date}</td>
                 <td className="px-4 py-2.5"><Badge color={VOUCHER_TYPES[r.kind]?.color || 'bg-slate-100 text-slate-500'}>{VOUCHER_TYPES[r.kind]?.label || r.memoLabel || r.kind}</Badge></td>
-                <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{r.number}{r.companyInferred && <span title="No company on this record — assumed UIPL" className="ml-1 text-amber-600">⚠</span>}</td>
+                <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{r.number}{r.companyInferred && <span title="No company on this record — assumed ${companyLabel('UIPL')}" className="ml-1 text-amber-600">⚠</span>}</td>
                 <td className="px-4 py-2.5 text-slate-800 font-medium">{r.partyName || '—'}</td>
                 <td className="px-4 py-2.5 text-slate-500 max-w-xs truncate">{r.narration}</td>
                 <td className="px-4 py-2.5 text-right font-medium text-slate-800">{fmtAmt(r.amount)}{r.fcNote && <div className="text-[11px] font-normal text-amber-700">{r.fcNote}</div>}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={6}><Empty>No vouchers for {company} in this period.</Empty></td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6}><Empty>No vouchers for {companyLabel(company)} in this period.</Empty></td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot><tr className="bg-slate-50 font-bold"><td colSpan={5} className="px-4 py-2.5 text-slate-600">Total ({rows.filter(r => !r.cancelled && !r.memo).length} vouchers)</td>

@@ -8,6 +8,7 @@ import { projectPnl, untaggedTotals } from '../utils/projectPnl.js'
 import { fmtAmt, fyRange, fyList, num } from '../utils/financeConstants.js'
 import { downloadXlsx } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, ExportBar, Badge, Empty, cardCls, inputCls, thCls, btnPrimary, btnGhost, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const pct = (n) => (n === null || n === undefined ? '—' : `${n.toFixed(1)}%`)
 const tone = (n) => (n >= 0 ? 'text-green-700' : 'text-red-600')
@@ -29,7 +30,7 @@ export default function ProjectPnl() {
   const untagged = useMemo(() => untaggedTotals(allLines, accounts, { company, ...period }), [allLines, accounts, company, fy]) // eslint-disable-line react-hooks/exhaustive-deps
   const tot = shown.reduce((t, r) => ({ contract: t.contract + r.contractValue, billed: t.billed + r.billed, budget: t.budget + r.budgetCost, cost: t.cost + r.actualCost, onOrder: t.onOrder + r.committedCost }), { contract: 0, billed: 0, budget: 0, cost: 0, onOrder: 0 })
 
-  const exportSummary = () => downloadXlsx(`Project P&L ${company} ${fy}`, [
+  const exportSummary = () => downloadXlsx(`Project P&L ${companyLabel(company)} ${fy}`, [
     { name: 'Projects', rows: [['Project code', 'Project', 'Customer', 'Contract value', 'Billed', 'Cost budget', 'Actual cost', 'On order (open POs)', 'Cost used %', 'Profit to date', 'Expected profit', 'Expected margin %'],
       ...shown.map(r => [r.centre.code, r.project?.projectName || r.centre.name, r.project?.customerName || '', r.contractValue, r.billed, r.budgetCost, r.actualCost, r.committedCost, r.costPct ?? '', r.profitToDate, r.expectedProfit ?? '', r.expectedMargin ?? ''])] },
     ...shown.filter(r => r.rows.length || r.incomeRows.length).map(r => ({ name: (r.centre.code || r.centre.name).replace(/[\\/?*[\]:]/g, '-').slice(0, 30), rows: [

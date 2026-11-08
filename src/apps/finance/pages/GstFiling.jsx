@@ -10,6 +10,7 @@ import { useFinanceData } from '../hooks/useFinanceData.js'
 // an honest reflection of what's actually tracked today, not a bug.
 const monthStart = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01` }
 import { todayStr } from '../utils/financeConstants.js'
+import { companyLabel, SINGLE_COMPANY } from '../../../lib/companyNames'
 const today = todayStr
 const COMPANIES = ['UIPL']
 
@@ -59,7 +60,7 @@ export default function GstFiling() {
           {COMPANIES.map(co => (
             <button key={co} onClick={() => setCompany(co)}
               className={`px-4 py-1.5 font-medium transition ${company === co ? (co === 'UIPL' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-              {co}
+              {companyLabel(co)}
             </button>
           ))}
         </div>
@@ -68,7 +69,7 @@ export default function GstFiling() {
 
       {company === 'Wayzim' && (
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-700 text-sm">
-          Wayzim invoices don't apply GST — this report will show ₹0 for Wayzim by design.
+          {SINGLE_COMPANY ? '' : `${companyLabel('Wayzim')} invoices don't apply GST — this report will show ₹0 for ${companyLabel('Wayzim')} by design.`}
         </div>
       )}
 
@@ -122,7 +123,7 @@ export default function GstFiling() {
       <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 p-5 flex items-center justify-between">
         <div>
           <p className="text-sm font-bold text-slate-700">Net GST Payable</p>
-          <p className="text-xs text-slate-400">Output − Input, for {company}, {from} to {to}</p>
+          <p className="text-xs text-slate-400">Output − Input, for {companyLabel(company)}, {from} to {to}</p>
         </div>
         <p className={`text-2xl font-bold ${netPayable >= 0 ? 'text-red-600' : 'text-green-600'}`}>₹{Math.abs(netPayable).toLocaleString('en-IN')}</p>
       </div>

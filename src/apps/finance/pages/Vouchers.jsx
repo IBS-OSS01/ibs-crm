@@ -16,6 +16,7 @@ import { cloneVoucher } from '../utils/cloneDoc.js'
 import PayStatus from '../components/PayStatus.jsx'
 import { openBillMap, payStatus } from '../utils/outstanding.js'
 import { ReportShell, CompanyToggle, Badge, Empty, cardCls, btnPrimary, btnGhost, inputCls, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const EXTERNAL = { sales: '/finance/invoices', journal: '/finance/journal' }
 const FKEYS = { F4: 'contra', F5: 'payment', F6: 'receipt', F9: 'purchase' }
@@ -138,7 +139,7 @@ export default function Vouchers() {
                 {type === 'purchase' && <td className="px-4 py-2.5">{e.cancelled || e.mirror ? <span className="text-slate-300">—</span> : <PayStatus st={payStatus(openBills || new Map(), e.lineKey, e.amount)} today={today} />}</td>}
               </tr>
             ))}
-            {entries.length === 0 && <tr><td colSpan={5}><Empty>No {label.toLowerCase()} vouchers for {company} yet.{canWrite && newType ? ' Click “New” to record one.' : ''}</Empty></td></tr>}
+            {entries.length === 0 && <tr><td colSpan={5}><Empty>No {label.toLowerCase()} vouchers for {companyLabel(company)} yet.{canWrite && newType ? ' Click “New” to record one.' : ''}</Empty></td></tr>}
           </tbody>
         </table>
       </div>

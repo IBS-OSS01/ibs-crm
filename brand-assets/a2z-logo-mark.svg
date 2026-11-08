@@ -9,14 +9,16 @@
     <path d="M206 148 L256 124 L306 148" opacity=".7"/>
     <path d="M206 174 L256 150 L306 174" opacity=".45"/>
   </g>
-  <!-- A  ★  Z : everything from A to Z -->
-  <g fill="none" stroke="#F4EFE0" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter">
+  <!-- A  ★  Z : everything from A to Z - sized to sit inside the gold keyline with a clear margin -->
+  <g transform="translate(256 279) scale(.8) translate(-256 -279)">
+  <g fill="none" stroke="#F4EFE0" stroke-width="24" stroke-linecap="square" stroke-linejoin="miter">
     <path d="M100 346 L156 212 L212 346"/>
     <path d="M126 304 H186"/>
     <path d="M300 222 H412 L300 346 H412"/>
   </g>
   <polygon fill="#C9A227" points="256,241 264.2,263.7 288.3,264.5 269.3,279.3 276,302.5 256,289 236,302.5 242.7,279.3 223.7,264.5 247.8,263.7"/>
+  </g>
   <!-- supply line -->
-  <path d="M130 392 H382" stroke="#C9A227" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="130" cy="392" r="6" fill="#C9A227"/><circle cx="382" cy="392" r="6" fill="#C9A227"/>
+  <path d="M150 392 H362" stroke="#C9A227" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="150" cy="392" r="6" fill="#C9A227"/><circle cx="362" cy="392" r="6" fill="#C9A227"/>
 </svg>

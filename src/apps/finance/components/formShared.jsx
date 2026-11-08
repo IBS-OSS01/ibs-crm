@@ -11,6 +11,7 @@ import { DEFAULT_TDS_SECTIONS, tdsRateFor, thresholdCrossed, ldcFor } from '../u
 import { isValidPan } from '../utils/financeConstants.js'
 import { budgetCheck } from '../utils/projectPnl.js'
 import { formInputCls, labelCls, cardCls, btnPrimary, btnGhost } from './FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 // UIPL's customer is Wayzim itself (service fee): the documents then also appear in Wayzim's books.
 export const groupFlag = (raw, partyName) => {
@@ -174,7 +175,7 @@ export function HeaderFields({ company, setCompany, date, setDate, locked, extra
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
       <Field label="Company">
-        <select value={company} onChange={e => setCompany(e.target.value)} disabled={locked} className={formInputCls}>{useAllowedCompanies().map(c => <option key={c}>{c}</option>)}</select>
+        <select value={company} onChange={e => setCompany(e.target.value)} disabled={locked} className={formInputCls}>{useAllowedCompanies().map(c => <option key={c} value={c}>{companyLabel(c)}</option>)}</select>
       </Field>
       <Field label={dateLabel}><input type="date" value={date} onChange={e => setDate(e.target.value)} className={formInputCls} required /></Field>
       {extra}

@@ -7,6 +7,7 @@ import { normalizeTaxDocs, docsOfKind } from '../utils/taxDocs.js'
 import { fmtAmt, fyRange, currentFY, r2, num } from '../utils/financeConstants.js'
 import { downloadXlsx, printReport } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Empty, cardCls, thCls, inputCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['sales-party', 'Sales by Party', 'sales', 'party'], ['sales-item', 'Sales by Item', 'sales', 'item'], ['purchase-party', 'Purchases by Party', 'purchase', 'party'], ['purchase-item', 'Purchases by Item', 'purchase', 'item']]
 
@@ -40,7 +41,7 @@ export default function Analysis() {
 
   return (
     <ReportShell title={label} loading={loading} subtitle="Net of credit / debit notes."
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(`${label} ${company} ${period.from} to ${period.to}`, [{ name: label.slice(0, 30), rows: sheet() }])} onPrint={() => printReport({ title: label, subtitle: `${company} · ${period.from} to ${period.to}`, rows: sheet() })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(`${label} ${companyLabel(company)} ${period.from} to ${period.to}`, [{ name: label.slice(0, 30), rows: sheet() }])} onPrint={() => printReport({ title: label, subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: sheet() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm flex-wrap">{TABS.map(([k, l]) => <button key={k} onClick={() => navigate(`/finance/analysis/${k}`)} className={`px-3 py-1.5 font-medium ${k === tab ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{l}</button>)}</div>

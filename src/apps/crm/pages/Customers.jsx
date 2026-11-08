@@ -7,9 +7,10 @@ import { fetchGstinDetails } from '../../finance/utils/gstLookup.js'
 import CustomerContactsModal from '../components/CustomerContactsModal.jsx'
 import CustomerHistoryModal from '../components/CustomerHistoryModal.jsx'
 import CustomerImportModal from '../components/CustomerImportModal.jsx'
+import { visibleCompanies, companyLabel } from '../../../lib/companyNames'
 
-const COMPANIES = ['UIPL', 'Wayzim']
-const COMPANY_LABELS = { UIPL: 'UIPL', Wayzim: 'Wayzim Technology Co Ltd' }
+const COMPANIES = visibleCompanies(['UIPL', 'Wayzim'])
+const COMPANY_LABELS = { UIPL: companyLabel('UIPL'), Wayzim: companyLabel('Wayzim', { long: true }) }
 const COMPANY_COLORS = { UIPL: 'bg-blue-100 text-blue-700', Wayzim: 'bg-purple-100 text-purple-700' }
 const INDIA_STATES = [
   'Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana',

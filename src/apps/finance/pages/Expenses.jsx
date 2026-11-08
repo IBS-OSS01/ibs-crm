@@ -9,6 +9,7 @@ import { fmtAmt, num, r2 } from '../utils/financeConstants.js'
 import { PaymentForm } from '../components/SettlementForms.jsx'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { ReportShell, CompanyToggle, Badge, Empty, cardCls, btnPrimary, inputCls, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 // cost heads that belong to delivering sales — not "just expenses"
 const SALES_COST = new Set(['5000', '5010', '5105', '5185', '5195', '5200'])
@@ -110,7 +111,7 @@ export default function Expenses() {
                 <td className="px-4 py-2.5"><Badge color={r.type === 'Bill' ? 'bg-orange-100 text-orange-700' : 'bg-rose-100 text-rose-700'}>{r.type === 'Bill' ? 'Vendor bill' : 'Paid'}</Badge></td>
                 <td className="px-4 py-2.5 text-right font-medium">{fmtAmt(r.amount)}</td>
               </tr>))}
-            {shown.length === 0 && <tr><td colSpan={7}><Empty>No expenses for {company} in this view.{canWrite ? ' Click “New Expense” to record one.' : ''}</Empty></td></tr>}
+            {shown.length === 0 && <tr><td colSpan={7}><Empty>No expenses for {companyLabel(company)} in this view.{canWrite ? ' Click “New Expense” to record one.' : ''}</Empty></td></tr>}
           </tbody>
           {shown.length > 0 && <tfoot><tr className="bg-slate-50 font-semibold"><td colSpan={6} className="px-4 py-2.5 text-right text-slate-600">Total ({shown.length})</td><td className="px-4 py-2.5 text-right">{fmtAmt(total)}</td></tr></tfoot>}
         </table>

@@ -10,6 +10,7 @@ import { fmtAmt, todayStr, r2, currentFY } from '../utils/financeConstants.js'
 import { CompanyToggle, cardCls } from '../components/FinanceUI.jsx'
 import { DuesRow, CashFlowCard, IncomeExpenseCard, TopExpensesCard } from '../components/DashboardCharts.jsx'
 import { useAuth } from '../../../context/AuthContext.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 export default function FinanceDashboard() {
   const navigate = useNavigate()
@@ -87,7 +88,7 @@ export default function FinanceDashboard() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Hello, {(userProfile?.name || '').split(' ')[0] || 'there'} 👋</h2>
-          <p className="text-slate-500 text-sm">{cs.legalName || company} · As of {today} · from the books (vouchers, invoices and opening balances)</p>
+          <p className="text-slate-500 text-sm">{cs.legalName || companyLabel(company)} · As of {today} · from the books (vouchers, invoices and opening balances)</p>
         </div>
         <CompanyToggle value={company} onChange={setCompany} />
       </div>

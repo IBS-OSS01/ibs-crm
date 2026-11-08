@@ -4,6 +4,7 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { invalidatePeopleCache } from '../../../lib/usePeople'
 import { useNavigate } from 'react-router-dom'
+import { SINGLE_COMPANY, companyLabel } from '../../../lib/companyNames'
 
 const DEPARTMENTS = ['Sales', 'Delivery', 'Warehouse', 'Admin', 'Accounts', 'Management', 'Other']
 const emptyForm = {
@@ -200,8 +201,8 @@ export default function Employees() {
                   <input type="number" min="0" value={form.basicSalary} onChange={e => set('basicSalary', e.target.value)} placeholder="blank = 50% of gross"
                     className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" /></div>
                 <div><label className="block text-sm font-medium text-slate-700 mb-1">Works for</label>
-                  <select value={form.servesCompany} onChange={e => set('servesCompany', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm"><option value="UIPL">UIPL</option><option value="Wayzim">Wayzim (employed by UIPL)</option><option value="Both">Both</option></select>
-                  <p className="text-xs text-slate-400 mt-1">Salary, PF and ESIC are always UIPL's — it is the employer.</p></div>
+                  <select value={form.servesCompany} onChange={e => set('servesCompany', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm"><option value="UIPL">{companyLabel('UIPL')}</option>{!SINGLE_COMPANY && <option value="Wayzim">{`${companyLabel('Wayzim')} (employed by ${companyLabel('UIPL')})`}</option>}{!SINGLE_COMPANY && <option value="Both">Both</option>}</select>
+                  <p className="text-xs text-slate-400 mt-1">Salary, PF and ESIC are always {companyLabel('UIPL')}'s — it is the employer.</p></div>
                 <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.pfApplicable} onChange={e => set('pfApplicable', e.target.checked)} />Provident Fund (PF) applies</label>
                 <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.esicApplicable} onChange={e => set('esicApplicable', e.target.checked)} />ESIC applies <span className="text-xs text-slate-400">(only while gross ≤ ₹21,000)</span></label>
                 {form.pfApplicable && <>

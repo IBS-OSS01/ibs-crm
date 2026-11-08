@@ -6,6 +6,7 @@ import { tradingPL, cashFlow, ratios } from '../utils/financialStatements.js'
 import { fmtAmt, fyRange, currentFY } from '../utils/financeConstants.js'
 import { downloadXlsx, printReport } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Empty, cardCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['trading', 'Trading & P&L'], ['cashflow', 'Cash Flow'], ['ratios', 'Ratio Analysis']]
 const Row = ({ label, value, bold, indent, tone = '', hint }) => (
@@ -34,11 +35,11 @@ export default function Statements() {
     if (tab === 'cashflow') return [['Particulars', 'Inflow', 'Outflow'], ['Opening cash & bank', cf.opening, ''], ...cf.sections.flatMap(s => [[s.section.toUpperCase(), '', ''], ...s.items.map(i => [i.label, i.inflow, i.outflow]), ['Net ' + s.section, s.inflow - s.outflow, '']]), ['Net change', cf.netChange, ''], ['Closing cash & bank', cf.closing, '']]
     return [['Ratio', 'Value'], ...rt.items.map(i => [i.label, i.value ?? 'n/a'])]
   }
-  const title = `${label} — ${company} ${period.from} to ${period.to}`
+  const title = `${label} — ${companyLabel(company)} ${period.from} to ${period.to}`
 
   return (
     <ReportShell title={label} loading={loading} subtitle={tab === 'trading' ? 'Gross and net profit for the period, with opening and closing stock.' : tab === 'cashflow' ? 'Where cash and bank money came from and went, grouped by what it was for.' : 'Liquidity, margins and working-capital days.'}
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: label, rows: rows() }])} onPrint={() => printReport({ title: label, subtitle: `${company} · ${period.from} to ${period.to}`, rows: rows() })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: label, rows: rows() }])} onPrint={() => printReport({ title: label, subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: rows() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">{TABS.map(([k, l]) => <button key={k} onClick={() => navigate(`/finance/statements/${k}`)} className={`px-3 py-1.5 font-medium ${k === tab ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{l}</button>)}</div>

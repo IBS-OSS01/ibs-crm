@@ -14,6 +14,7 @@ import { fmtAmt, fyList, currentFY, fyRange, todayStr, isValidPan, num, r2 } fro
 import { downloadXlsx, printReport } from '../utils/exportUtils.js'
 import { cashBankOptions, tdsSectionList, Field } from '../components/formShared.jsx'
 import { ReportShell, CompanyToggle, ExportBar, Badge, Empty, cardCls, inputCls, formInputCls, thCls, btnPrimary, btnGhost, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['dashboard', 'Dashboard'], ['register', 'Deduction Register'], ['challans', 'Challans'], ['returns', 'Quarterly Statements'], ['certificates', 'Deductee Statements'], ['receivable', 'TDS Receivable'], ['sections', 'Sections & Rates']]
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -157,10 +158,10 @@ export default function TdsCompliance() {
 
   const title = TABS.find(t => t[0] === tab)?.[1]
   const exportBar = (() => {
-    if (tab === 'register') return <ExportBar onXlsx={() => downloadXlsx(`TDS register ${company} ${fy}`, [{ name: 'Deductions', rows: [['Date', 'Voucher', 'Deductee', 'PAN', 'Section', 'Amount', 'Rate %', 'TDS'], ...deductions.map(d => [d.date, d.voucherNo, d.partyName, d.pan, d.section, d.base, d.rate, d.amount])] }, { name: 'Deductee-wise', rows: [['Deductee', 'PAN', 'Section', 'Entries', 'Amount paid', 'TDS'], ...deducteeSummary(deductions).map(p => [p.partyName, p.pan, p.section, p.count, p.base, p.amount])] }])} />
-    if (tab === 'returns') return <ExportBar onXlsx={() => downloadXlsx(`TDS statement ${company} ${fy} ${quarter}`, returnSheets())} />
-    if (tab === 'dashboard') return <ExportBar onXlsx={() => downloadXlsx(`TDS position ${company} ${fy}`, [{ name: 'Monthly', rows: [['Month', 'Deducted', 'Deposited', 'Pending', 'Due date', 'Status', 'Interest estimate'], ...months.map(m => [ml(m.month), m.deducted, m.deposited, m.pending, m.due, STATUS[m.status][1], m.interest])] }])} />
-    if (tab === 'receivable') return <ExportBar onXlsx={() => downloadXlsx(`TDS receivable ${company} ${fy}`, [{ name: 'Receivable', rows: [['Date', 'Receipt', 'Customer', 'Section', 'Received (gross)', 'TDS deducted by customer'], ...receivable.map(r => [r.date, r.voucherNo, r.partyName, r.section, r.gross, r.amount])] }])} />
+    if (tab === 'register') return <ExportBar onXlsx={() => downloadXlsx(`TDS register ${companyLabel(company)} ${fy}`, [{ name: 'Deductions', rows: [['Date', 'Voucher', 'Deductee', 'PAN', 'Section', 'Amount', 'Rate %', 'TDS'], ...deductions.map(d => [d.date, d.voucherNo, d.partyName, d.pan, d.section, d.base, d.rate, d.amount])] }, { name: 'Deductee-wise', rows: [['Deductee', 'PAN', 'Section', 'Entries', 'Amount paid', 'TDS'], ...deducteeSummary(deductions).map(p => [p.partyName, p.pan, p.section, p.count, p.base, p.amount])] }])} />
+    if (tab === 'returns') return <ExportBar onXlsx={() => downloadXlsx(`TDS statement ${companyLabel(company)} ${fy} ${quarter}`, returnSheets())} />
+    if (tab === 'dashboard') return <ExportBar onXlsx={() => downloadXlsx(`TDS position ${companyLabel(company)} ${fy}`, [{ name: 'Monthly', rows: [['Month', 'Deducted', 'Deposited', 'Pending', 'Due date', 'Status', 'Interest estimate'], ...months.map(m => [ml(m.month), m.deducted, m.deposited, m.pending, m.due, STATUS[m.status][1], m.interest])] }])} />
+    if (tab === 'receivable') return <ExportBar onXlsx={() => downloadXlsx(`TDS receivable ${companyLabel(company)} ${fy}`, [{ name: 'Receivable', rows: [['Date', 'Receipt', 'Customer', 'Section', 'Received (gross)', 'TDS deducted by customer'], ...receivable.map(r => [r.date, r.voucherNo, r.partyName, r.section, r.gross, r.amount])] }])} />
     return null
   })()
 

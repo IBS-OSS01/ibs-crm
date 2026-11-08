@@ -3,6 +3,7 @@ import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
+import { companyLabel } from '../../../lib/companyNames'
 
 const COMPANY_COLORS = { UIPL: 'bg-blue-100 text-blue-700', Wayzim: 'bg-purple-100 text-purple-700' }
 const STATUS_COLORS = {
@@ -213,7 +214,7 @@ export default function ProjectRegister() {
                   <td className="px-4 py-3">
                     {p.company && (
                       <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${COMPANY_COLORS[p.company] || 'bg-slate-100 text-slate-600'}`}>
-                        {p.company}
+                        {companyLabel(p.company)}
                       </span>
                     )}
                   </td>

@@ -5,6 +5,11 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useUsers } from '../../../lib/useUsers'
 import { BRAND } from '../../../lib/brandConfig.js'
+import { usePipelineMode } from '../hooks/usePipelineMode.js'
+import { getOpenStageIds, normalizeStage } from '../utils/pipelineConfig.js'
+import OverdueAlerts from '../components/OverdueAlerts.jsx'
+import DealDatesModal from '../components/DealDatesModal.jsx'
+import { SINGLE_COMPANY, companyLabel, visibleCompanies } from '../../../lib/companyNames'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const ALL_STAGES = [
@@ -25,13 +30,13 @@ const HOLD_STAGE    = 'hold'
 
 const COMPANY_CONFIG = {
   UIPL: {
-    label: BRAND.companyShort, subtitle: BRAND.companyName,
+    label: companyLabel('UIPL'), subtitle: SINGLE_COMPANY ? companyLabel('UIPL') : BRAND.companyName,
     tabCls: 'bg-blue-600 text-white', hdrCls: 'from-blue-600 to-blue-700',
     accent: 'text-blue-600', accentBg: 'bg-blue-600', border: 'border-blue-500',
     note: 'Won opportunities auto-create Finance projects.',
   },
   Wayzim: {
-    label: 'Wayzim Technology Co Ltd', subtitle: 'Wayzim Technology Co Ltd',
+    label: companyLabel('Wayzim', { long: true }), subtitle: companyLabel('Wayzim', { long: true }),
     tabCls: 'bg-purple-600 text-white', hdrCls: 'from-purple-600 to-purple-700',
     accent: 'text-purple-600', accentBg: 'bg-purple-600', border: 'border-purple-500',
     note: 'Won opportunities tracked for project management only — no Finance project created.',
@@ -249,12 +254,23 @@ function SiteEditModal({ site, onClose, onSaved }) {
 }
 
 // ── Pipeline Funnel ───────────────────────────────────────────────────────────
-function PipelineFunnel({ deals, navigate, cfg }) {
-  const stages = OPEN_STAGES.map(id => {
+function PipelineFunnel({ deals, navigate, cfg, mode = 'standard' }) {
+  const isTender = mode === 'tender'
+  // Standard: the original Lead → Pre-bid → Bid → Closing funnel (unchanged). Tender: Lead → Bid → Closing, with
+  // pre-bid / on-hold deals counted under Bid and rejected / no-bid deals counted as Lost.
+  const funnelIds = isTender ? getOpenStageIds('tender') : OPEN_STAGES
+  const barOf = id => ALL_STAGES.find(x => x.id === id)?.bar || 'bg-slate-400'
+  const stages = funnelIds.map(id => {
     const s     = ALL_STAGES.find(x => x.id === id)
-    const items = deals.filter(d => (d.stage || 'lead') === id)
-    return { id, label: s.label, bar: s.bar, count: items.length, val: items.reduce((a, d) => a + valINR(d), 0) }
+    const items = isTender
+      ? deals.filter(d => normalizeStage(d.stage, 'tender') === id)
+      : deals.filter(d => (d.stage || 'lead') === id)
+    return { id, label: s.label, bar: barOf(id), count: items.length, val: items.reduce((a, d) => a + valINR(d), 0) }
   })
+  const closedIds = isTender ? ['won', 'lost'] : ['won', 'lost', 'rejected', 'nobid']
+  const closedCount = id => isTender
+    ? deals.filter(d => normalizeStage(d.stage, 'tender') === id).length
+    : deals.filter(d => d.stage === id).length
   const leadCount = stages[0].count || 1
 
   return (
@@ -303,11 +319,11 @@ function PipelineFunnel({ deals, navigate, cfg }) {
         {/* Closed summary row */}
         <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-4 text-xs text-slate-500">
           {/* On Hold shown first as it's still active */}
-          {deals.filter(d => d.stage === 'hold').length > 0 && (
+          {!isTender && deals.filter(d => d.stage === 'hold').length > 0 && (
             <span className="text-cyan-700">⏸ On Hold: <span className="font-semibold">{deals.filter(d => d.stage === 'hold').length}</span></span>
           )}
-          {['won', 'lost', 'rejected', 'nobid'].map(id => {
-            const count = deals.filter(d => d.stage === id).length
+          {closedIds.map(id => {
+            const count = closedCount(id)
             const lbl   = ALL_STAGES.find(s => s.id === id)?.label
             return count > 0
               ? <span key={id}>{lbl}: <span className="font-semibold text-slate-700">{count}</span></span>
@@ -432,7 +448,7 @@ function SalesLeaderboard({ deals, cfg, company }) {
 
   if (mgrs.length === 0) return (
     <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 shadow-sm p-8 text-center text-slate-400 text-sm">
-      No sales managers assigned to {company} opportunities yet.
+      No sales managers assigned to {companyLabel(company)} opportunities yet.
     </div>
   )
 
@@ -442,7 +458,7 @@ function SalesLeaderboard({ deals, cfg, company }) {
   return (
     <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 shadow-sm">
       <div className="px-5 py-3 border-b border-slate-100">
-        <h3 className="font-bold text-slate-800">Sales Leaderboard — {company}</h3>
+        <h3 className="font-bold text-slate-800">Sales Leaderboard — {companyLabel(company)}</h3>
         <p className="text-xs text-slate-400 mt-0.5">Ranked by won value · all time</p>
       </div>
       <div className="divide-y divide-slate-50">
@@ -551,7 +567,7 @@ export default function CRMDashboard() {
   const isSalesAssistant    = role === 'sales_assistant'
   const isWideViewer        = role === 'solution_manager' || role === 'sales_director'
   const uid                 = user?.uid || ''
-  const availableCompanies = isSalesAssistant ? ['Wayzim'] : ['UIPL', 'Wayzim']
+  const availableCompanies = isSalesAssistant ? ['Wayzim'] : visibleCompanies(['UIPL', 'Wayzim'])
 
   const { users: allCachedUsers } = useUsers()   // session cache — zero Firestore reads
   const [activeTab,   setActiveTab]   = useState(availableCompanies[0])
@@ -561,6 +577,8 @@ export default function CRMDashboard() {
   const [sites,       setSites]       = useState([])
   const [drillDown,   setDrillDown]   = useState(null)  // { title, subtitle, items, columns }
   const [editSite,    setEditSite]    = useState(null)  // site being edited inline
+  const { mode: pipelineMode } = usePipelineMode()
+  const [datesDeal,   setDatesDeal]   = useState(null)  // deal whose start/end dates are being updated (overdue alert)
 
   // Filters
   const [preset,      setPreset]      = useState('all')
@@ -804,6 +822,13 @@ export default function CRMDashboard() {
         </div>
       </div>
 
+      {/* ── Overdue end dates (tender pipeline): salesperson sees own deals, managers see all ── */}
+      <OverdueAlerts deals={deals} mode={pipelineMode} onUpdateDates={setDatesDeal} />
+      {datesDeal && (
+        <DealDatesModal deal={datesDeal} mode={pipelineMode} onClose={() => setDatesDeal(null)}
+          onSaved={upd => { setDeals(prev => prev.map(x => x.id === upd.id ? { ...x, ...upd } : x)); setDatesDeal(null) }} />
+      )}
+
       {/* ── Data Health Check (admin only) ── */}
       {isAdmin && (unassignedDeals.length > 0 || duplicateGroups.length > 0) && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl overflow-hidden">
@@ -933,7 +958,7 @@ export default function CRMDashboard() {
                   ? COMPANY_CONFIG[c].tabCls + ' border-transparent'
                   : 'bg-white text-slate-600 border-slate-300 hover:border-slate-400'
               }`}>
-              {c}
+              {companyLabel(c)}
             </button>
           ))}
         </div>
@@ -1043,7 +1068,7 @@ export default function CRMDashboard() {
 
       {/* Funnel + Monthly trend */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <PipelineFunnel deals={coDeals} navigate={navigate} cfg={cfg} />
+        <PipelineFunnel deals={coDeals} navigate={navigate} cfg={cfg} mode={pipelineMode} />
         <MonthlyTrend deals={coDeals} />
       </div>
 

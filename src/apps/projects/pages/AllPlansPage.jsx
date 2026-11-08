@@ -9,6 +9,7 @@ import { collection, getDocs, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
+import { SINGLE_COMPANY, companyLabel } from '../../../lib/companyNames'
 
 const STATUS_COLORS = {
   active:    'bg-green-100 text-green-700 border-green-200',
@@ -181,8 +182,8 @@ export default function AllPlansPage() {
         <select value={companyFilter} onChange={e => setCompanyFilter(e.target.value)}
           className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
           <option value="all">All companies</option>
-          <option value="UIPL">UIPL</option>
-          <option value="Wayzim">Wayzim</option>
+          <option value="UIPL">{companyLabel('UIPL')}</option>
+          {!SINGLE_COMPANY && <option value="Wayzim">{companyLabel('Wayzim')}</option>}
         </select>
         <div className="flex items-center gap-1.5 ml-auto">
           <span className="text-xs text-slate-500">Sort:</span>
@@ -229,7 +230,7 @@ export default function AllPlansPage() {
                       <span className="font-mono text-blue-700 font-bold text-xs">{p.projectNumber}</span>
                       {p.company && (
                         <span className={`ml-1.5 px-1.5 py-0.5 rounded-lg text-xs font-semibold ${COMPANY_BADGE[p.company] || 'bg-slate-100 text-slate-600'}`}>
-                          {p.company}
+                          {companyLabel(p.company)}
                         </span>
                       )}
                     </td>

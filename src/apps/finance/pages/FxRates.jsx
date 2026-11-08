@@ -11,6 +11,7 @@ import { fmtAmt, todayStr, num, r2 } from '../utils/financeConstants.js'
 import { downloadXlsx } from '../utils/exportUtils.js'
 import { Field } from '../components/formShared.jsx'
 import { ReportShell, CompanyToggle, ExportBar, Empty, cardCls, inputCls, formInputCls, thCls, btnPrimary, btnGhost, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TABS = [['rates', 'Exchange rates'], ['revaluation', 'Year-end revaluation']]
 const Th = ({ children, right }) => <th className={`${thCls} ${right ? 'text-right' : 'text-left'}`}>{children}</th>
@@ -52,7 +53,7 @@ export default function FxRates() {
   return (
     <ReportShell title={label} loading={loading}
       subtitle={tab === 'rates' ? 'Rupees per 1 unit of foreign currency. A voucher picks the latest rate on or before its date, and you can always overtype it.' : 'Open foreign-currency bills restated at the closing rate — the unrealised exchange gain or loss to book at year end.'}
-      exportBar={tab === 'revaluation' ? <ExportBar onXlsx={() => downloadXlsx(`Forex revaluation ${company} ${asOf}`, [{ name: 'Revaluation', rows: [['Type', 'Party', 'Bill', 'Currency', 'Foreign pending', 'Booked rate', 'Book value INR', 'Closing rate', 'Closing value INR', 'Unrealised gain / (loss)'], ...reval.flatMap(g => g.rows.map(r => [g.kind, r.party, r.docNo, r.currency, r.fcPending, r.fxRate, r.bookInr, r.closingRate, r.closingInr, r.gain]))] }])} /> : null}
+      exportBar={tab === 'revaluation' ? <ExportBar onXlsx={() => downloadXlsx(`Forex revaluation ${companyLabel(company)} ${asOf}`, [{ name: 'Revaluation', rows: [['Type', 'Party', 'Bill', 'Currency', 'Foreign pending', 'Booked rate', 'Book value INR', 'Closing rate', 'Closing value INR', 'Unrealised gain / (loss)'], ...reval.flatMap(g => g.rows.map(r => [g.kind, r.party, r.docNo, r.currency, r.fcPending, r.fxRate, r.bookInr, r.closingRate, r.closingInr, r.gain]))] }])} /> : null}
       filters={<>
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">{TABS.map(([k, l]) => <button key={k} onClick={() => navigate(`/finance/fx/${k}`)} className={`px-3 py-1.5 font-medium ${k === tab ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{l}</button>)}</div>
         {tab === 'revaluation' && <><CompanyToggle value={company} onChange={setCompany} /><label className="text-sm text-slate-500 flex items-center gap-2">As of <input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} className={inputCls} /></label></>}
@@ -84,7 +85,7 @@ export default function FxRates() {
 
       {tab === 'revaluation' && (
         <>
-          {currencies.length === 0 && <Empty>No open foreign-currency bills for {company} as of {asOf}.</Empty>}
+          {currencies.length === 0 && <Empty>No open foreign-currency bills for {companyLabel(company)} as of {asOf}.</Empty>}
           {currencies.length > 0 && (
             <>
               <div className={`${cardCls} p-3 flex gap-4 flex-wrap items-end`}>

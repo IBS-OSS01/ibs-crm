@@ -28,6 +28,7 @@ import { collection, addDoc, doc, updateDoc } from '../../../lib/cachedFirestore
 import { useNavigate } from 'react-router-dom'
 import { db } from '../../../lib/firebase-config'
 import { generateProjectNumber } from '../../../lib/projectUtils'
+import { companyLabel } from '../../../lib/companyNames'
 
 const COMPANY_COLORS = {
   UIPL:   'bg-blue-100 text-blue-700',
@@ -189,7 +190,7 @@ export default function CreateProjectModal({ deal, user, onClose, onProjectCreat
           )}
           <div className="flex items-center gap-2 pt-0.5">
             <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${colorClass}`}>
-              {company}
+              {companyLabel(company)}
             </span>
             <span className="text-xs text-green-700 font-semibold bg-green-50 px-2 py-0.5 rounded-lg border border-green-200">
               ✅ Won

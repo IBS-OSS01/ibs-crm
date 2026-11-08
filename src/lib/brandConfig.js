@@ -6,8 +6,8 @@ const env = (import.meta.env) || {}
 
 export const BRAND = {
   productName: env.VITE_BRAND_PRODUCT || 'India Business Suite',
-  companyName: env.VITE_BRAND_COMPANY || 'Udishtha Innovations Private Limited',
-  companyShort: env.VITE_BRAND_SHORT || 'Udishtha',
+  companyName: env.VITE_BRAND_COMPANY || env.VITE_COMPANY_NAME || 'Udishtha Innovations Private Limited',
+  companyShort: env.VITE_BRAND_SHORT || env.VITE_COMPANY_NAME || 'Udishtha',
   city: env.VITE_BRAND_CITY || 'Pune',
   supportEmail: env.VITE_BRAND_EMAIL || 'operations@udishtha.com',
   noReplyEmail: env.VITE_BRAND_NOREPLY || 'no-reply@udishtha.com',

@@ -4,6 +4,7 @@ import { useFinanceData } from '../hooks/useFinanceData.js'
 import { computeAccountBalances } from '../utils/ledger.js'
 
 import { todayStr } from '../utils/financeConstants.js'
+import { companyLabel } from '../../../lib/companyNames'
 const today = todayStr
 
 export default function TrialBalance() {
@@ -36,7 +37,7 @@ export default function TrialBalance() {
           {['UIPL'].map(co => (
             <button key={co} onClick={() => setCompany(co)}
               className={`px-4 py-1.5 font-medium transition ${company === co ? (co === 'UIPL' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-              {co}
+              {companyLabel(co)}
             </button>
           ))}
         </div>
@@ -65,7 +66,7 @@ export default function TrialBalance() {
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr><td colSpan={5} className="text-center py-8 text-slate-400">No activity for {company} as of {asOfDate}. {raw?.accounts?.length === 0 ? 'Seed the Chart of Accounts first (Finance → Chart of Accounts).' : ''}</td></tr>
+              <tr><td colSpan={5} className="text-center py-8 text-slate-400">No activity for {companyLabel(company)} as of {asOfDate}. {raw?.accounts?.length === 0 ? 'Seed the Chart of Accounts first (Finance → Chart of Accounts).' : ''}</td></tr>
             )}
           </tbody>
           <tfoot>

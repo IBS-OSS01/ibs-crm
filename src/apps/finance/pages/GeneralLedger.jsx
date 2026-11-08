@@ -2,6 +2,7 @@ import { DateRange, periodPresets } from '../components/FinanceUI.jsx'
 import React, { useState, useMemo } from 'react'
 import { useFinanceData } from '../hooks/useFinanceData.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const SOURCE_LABELS = {
   invoice: '🧾 Sales Invoice', receipt: '💰 Receipt', payment: '💸 Payment', expense: '📤 Expense', payable: '🧾 Payable', manual: '📝 Journal',
@@ -49,7 +50,7 @@ export default function GeneralLedger() {
           {['UIPL'].map(co => (
             <button key={co} onClick={() => setCompany(co)}
               className={`px-4 py-1.5 font-medium transition ${company === co ? (co === 'UIPL' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-              {co}
+              {companyLabel(co)}
             </button>
           ))}
         </div>
@@ -84,7 +85,7 @@ export default function GeneralLedger() {
                   <td className="px-4 py-3 text-slate-500">{r.date}</td>
                   <td className="px-4 py-3 text-slate-600">
                     {SOURCE_LABELS[r.sourceType] || r.sourceType}
-                    {r.companyInferred && <span className="ml-1.5 text-xs text-amber-600" title="This source document has no company field — defaulted to UIPL">⚠ company assumed</span>}
+                    {r.companyInferred && <span className="ml-1.5 text-xs text-amber-600" title="This source document has no company field — defaulted to ${companyLabel('UIPL')}">⚠ company assumed</span>}
                   </td>
                   <td className="px-4 py-3 text-slate-500 font-mono text-xs">{r.sourceDocNumber}</td>
                   <td className="px-4 py-3 text-slate-700">{r.description || '—'}</td>
@@ -94,7 +95,7 @@ export default function GeneralLedger() {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={7} className="text-center py-8 text-slate-400">No activity for this account in {company}{dateFrom || dateTo ? ' in this date range' : ''}.</td></tr>
+                <tr><td colSpan={7} className="text-center py-8 text-slate-400">No activity for this account in {companyLabel(company)}{dateFrom || dateTo ? ' in this date range' : ''}.</td></tr>
               )}
             </tbody>
           </table>

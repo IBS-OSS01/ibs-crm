@@ -9,6 +9,7 @@ import { updateVoucher, getBooksLockDate } from '../utils/voucherService.js'
 import { VOUCHER_TYPES, fmtAmt, fyRange, currentFY } from '../utils/financeConstants.js'
 import { downloadXlsx } from '../utils/exportUtils.js'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Badge, Empty, cardCls, inputCls, thCls, btnPrimary, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const ACTION = { create: ['bg-green-100 text-green-700', 'Created'], edit: ['bg-blue-100 text-blue-700', 'Edited'], cancel: ['bg-amber-100 text-amber-700', 'Cancelled'], delete: ['bg-red-100 text-red-700', 'Deleted'], lock: ['bg-purple-100 text-purple-700', 'Lock date'] }
 
@@ -49,13 +50,13 @@ export default function AuditTrail() {
     try {
       await setDoc(doc(db, 'company_settings', company), { booksLockedUpTo: date || '' }, { merge: true })
       await addDoc(collection(db, 'finance_audit_log'), { at: new Date().toISOString(), action: 'lock', company, by: user?.uid || '', byName: userProfile?.name || user?.email || '', reason: date ? `Books locked up to ${date}` : 'Lock removed', date: date || '' })
-      invalidateFinanceCache(); reload(); setMsg(date ? `Books for ${company} are now locked up to ${date}.` : 'Lock removed.')
+      invalidateFinanceCache(); reload(); setMsg(date ? `Books for ${companyLabel(company)} are now locked up to ${date}.` : 'Lock removed.')
     } catch (e) { setMsg('Could not change the lock: ' + e.message) }
   }
 
   return (
     <ReportShell title="Audit Trail & Period Lock" loading={loading} subtitle="Every voucher change is recorded with who, when and (for edits) what it looked like before."
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(`Audit trail ${company}`, [{ name: 'Audit', rows: [['When', 'User', 'Action', 'Type', 'Voucher', 'Voucher date', 'Amount', 'Reason'], ...rows.map(e => [e.at, e.byName, e.action, e.voucherType || '', e.voucherNumber || '', e.date || '', e.amount ?? '', e.reason || ''])] }])} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(`Audit trail ${companyLabel(company)}`, [{ name: 'Audit', rows: [['When', 'User', 'Action', 'Type', 'Voucher', 'Voucher date', 'Amount', 'Reason'], ...rows.map(e => [e.at, e.byName, e.action, e.voucherType || '', e.voucherNumber || '', e.date || '', e.amount ?? '', e.reason || ''])] }])} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <DateRange from={period.from} to={period.to === '9999-12-31' ? '' : period.to} onChange={p => setPeriod({ from: p.from, to: p.to || '9999-12-31' })} />

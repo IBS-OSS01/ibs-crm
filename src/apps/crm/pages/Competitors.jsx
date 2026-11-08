@@ -4,6 +4,7 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import CompetitorModal from '../components/CompetitorModal.jsx'
 import { COMPETITOR_STATUSES } from '../components/CompetitorModal.jsx'
+import { visibleCompanies, companyLabel } from '../../../lib/companyNames'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const statusObj = (id) => COMPETITOR_STATUSES.find(s => s.id === id) || COMPETITOR_STATUSES[0]
@@ -282,12 +283,12 @@ export default function Competitors() {
         </div>
         {isAdmin && (
           <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">
-            {['all', 'UIPL', 'Wayzim'].map(co => (
+            {['all', ...visibleCompanies(['UIPL', 'Wayzim'])].map(co => (
               <button key={co} onClick={() => setFilterCo(co)}
                 className={`px-4 py-1.5 font-medium transition ${filterCo === co
                   ? co === 'UIPL' ? 'bg-blue-600 text-white' : co === 'Wayzim' ? 'bg-purple-600 text-white' : 'bg-slate-700 text-white'
                   : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-                {co === 'all' ? 'All' : co}
+                {co === 'all' ? 'All' : companyLabel(co)}
               </button>
             ))}
           </div>

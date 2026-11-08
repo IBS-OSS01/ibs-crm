@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { collection, getDocs, addDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { visibleCompanies, companyLabel } from '../../../lib/companyNames'
 
 // B2B solutions: line items are free-text descriptions (not a product catalog).
 // The company field scopes the order to UIPL or Wayzim.
-const COMPANIES = ['UIPL', 'Wayzim']
+const COMPANIES = visibleCompanies(['UIPL', 'Wayzim'])
 const emptyLine = { description: '', qty: 1, rate: 0 }
 
 export default function NewOrder() {
@@ -132,7 +133,7 @@ export default function NewOrder() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Company</label>
               <select value={company} onChange={e => setCompany(e.target.value)}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                {(isAdmin ? COMPANIES : userCompanies).map(c => <option key={c} value={c}>{c}</option>)}
+                {(isAdmin ? COMPANIES : userCompanies).map(c => <option key={c} value={c}>{companyLabel(c)}</option>)}
               </select>
             </div>
           )}

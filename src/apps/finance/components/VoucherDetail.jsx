@@ -10,6 +10,7 @@ import { Badge, btnGhost, btnPrimary, useFinancePerms } from './FinanceUI.jsx'
 import AttachmentPanel from './AttachmentPanel.jsx'
 import { PO_TERMS, termsHtml } from '../utils/poTerms.js'
 import { printLogoHtml } from '../../../lib/brandLogo.js'
+import { companyLabel } from '../../../lib/companyNames'
 
 const LEGACY_PAGES = {
   finance_invoices: ['/finance/invoices', 'Invoices'],
@@ -90,7 +91,7 @@ export default function VoucherDetail({ entry, voucher, lines, seller, stockItem
               {cancelled && <Badge color="bg-red-100 text-red-700">CANCELLED</Badge>}
               {entry.memo && <Badge color="bg-slate-100 text-slate-500">Not booked</Badge>}
             </div>
-            <p className="text-sm text-slate-500 mt-1">{entry.date} · {entry.company}{entry.partyName ? ` · ${entry.partyName}` : ''}</p>
+            <p className="text-sm text-slate-500 mt-1">{entry.date} · {companyLabel(entry.company)}{entry.partyName ? ` · ${entry.partyName}` : ''}</p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl leading-none">✕</button>
         </div>

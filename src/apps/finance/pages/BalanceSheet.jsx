@@ -4,6 +4,7 @@ import { useFinanceData } from '../hooks/useFinanceData.js'
 import { computeAccountBalances } from '../utils/ledger.js'
 
 import { todayStr } from '../utils/financeConstants.js'
+import { companyLabel } from '../../../lib/companyNames'
 const today = todayStr
 const fmt = n => `₹${Math.round(Math.abs(n)).toLocaleString('en-IN')}`
 
@@ -45,7 +46,7 @@ export default function BalanceSheet() {
           {['UIPL'].map(co => (
             <button key={co} onClick={() => setCompany(co)}
               className={`px-4 py-1.5 font-medium transition ${company === co ? (co === 'UIPL' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-              {co}
+              {companyLabel(co)}
             </button>
           ))}
         </div>

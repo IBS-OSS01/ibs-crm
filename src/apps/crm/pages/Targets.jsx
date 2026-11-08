@@ -16,6 +16,7 @@ import {
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useUsers } from '../../../lib/useUsers'
+import { companyLabel } from '../../../lib/companyNames'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const fmtINR = (n) =>
@@ -49,8 +50,8 @@ const todayYM = () => {
 }
 
 const COMPANY_CFG = {
-  UIPL:   { label: 'UIPL',                   cls: 'bg-blue-600 text-white',    bar: 'bg-blue-500',    ring: 'ring-blue-500',   light: 'bg-blue-50'   },
-  Wayzim: { label: 'Wayzim Technology Co Ltd', cls: 'bg-purple-600 text-white', bar: 'bg-purple-500',  ring: 'ring-purple-500', light: 'bg-purple-50' },
+  UIPL:   { label: companyLabel('UIPL'), cls: 'bg-blue-600 text-white',    bar: 'bg-blue-500',    ring: 'ring-blue-500',   light: 'bg-blue-50'   },
+  Wayzim: { label: companyLabel('Wayzim', { long: true }), cls: 'bg-purple-600 text-white', bar: 'bg-purple-500',  ring: 'ring-purple-500', light: 'bg-purple-50' },
 }
 
 // ── Inline target editor ──────────────────────────────────────────────────────
@@ -300,7 +301,7 @@ export default function Targets() {
               className={`px-4 py-1.5 rounded-xl text-sm font-bold border-2 transition ${
                 co === c ? COMPANY_CFG[c].cls + ' border-transparent shadow-sm' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-400'
               }`}>
-              {c}
+              {companyLabel(c)}
             </button>
           ))}
 
@@ -384,7 +385,7 @@ export default function Targets() {
                   <tr><td colSpan={6} className="text-center py-12 text-slate-400">
                     <p className="text-3xl mb-2">🎯</p>
                     {isManager
-                      ? `No salespeople found for ${co}. Assign users to this company in Admin → Users.`
+                      ? `No salespeople found for ${companyLabel(co)}. Assign users to this company in Admin → Users.`
                       : 'No target set for your account yet. Contact your manager.'
                     }
                   </td></tr>

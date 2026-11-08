@@ -7,6 +7,7 @@ import { VOUCHER_TYPES, fmtAmt, fyRange, currentFY } from '../utils/financeConst
 import { downloadXlsx, downloadCsv, printReport } from '../utils/exportUtils.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, Badge, Empty, inputCls, cardCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TAX_KINDS = ['sales', 'purchase', 'credit_note', 'debit_note']
 const REGISTER_KINDS = ['sales', 'purchase', 'credit_note', 'debit_note', 'receipt', 'payment', 'contra', 'journal']
@@ -47,13 +48,13 @@ export default function Registers() {
        ...docs.map(d => [d.date, d.number, d.externalNumber || '', d.partyName, d.gstin || '', d.taxable, d.cgst, d.sgst, d.igst, d.total, [d.rcm ? 'RCM' : '', d.itcEligible === false ? 'ITC blocked' : '', d.legacy ? 'no GST detail' : ''].filter(Boolean).join(', ')])]
     : [['Date', 'Voucher No', 'Particulars', 'Amount', 'Narration'], ...docs.map(d => [d.date, d.number, d.partyName, d.total, d.narration])]
   const monthSheet = () => [['Month', 'Vouchers', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'], ...months.map(m => [monthLabel(m.month), m.count, m.taxable, m.cgst, m.sgst, m.igst, m.total])]
-  const title = `${label} Register — ${company} ${period.from} to ${period.to}`
+  const title = `${label} Register — ${companyLabel(company)} ${period.from} to ${period.to}`
   const rows = () => view === 'month' ? monthSheet() : detailSheet()
 
   return (
     <ReportShell title={`${label} Register`} loading={loading}
       subtitle={isTax ? 'Month-wise summary and voucher-wise listing with GST split.' : 'Month-wise summary and voucher-wise listing.'}
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Month-wise', rows: monthSheet() }, { name: 'Voucher-wise', rows: detailSheet() }])} onCsv={() => downloadCsv(title, rows())} onPrint={() => printReport({ title: `${label} Register`, subtitle: `${company} · ${period.from} to ${period.to}`, rows: rows() })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Month-wise', rows: monthSheet() }, { name: 'Voucher-wise', rows: detailSheet() }])} onCsv={() => downloadCsv(title, rows())} onPrint={() => printReport({ title: `${label} Register`, subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: rows() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <select value={kind} onChange={e => navigate(`/finance/registers/${e.target.value}`)} className={inputCls}>
@@ -80,7 +81,7 @@ export default function Registers() {
             <tbody className="divide-y divide-slate-100">
               {months.map(m => <tr key={m.month} className="hover:bg-slate-50/60"><td className="px-4 py-2.5 font-medium">{monthLabel(m.month)}</td><td className="px-4 py-2.5 text-right">{m.count}</td>
                 <td className="px-4 py-2.5 text-right">{fmtAmt(m.taxable)}</td>{isTax && <><td className="px-4 py-2.5 text-right">{fmtAmt(m.cgst)}</td><td className="px-4 py-2.5 text-right">{fmtAmt(m.sgst)}</td><td className="px-4 py-2.5 text-right">{fmtAmt(m.igst)}</td><td className="px-4 py-2.5 text-right font-medium">{fmtAmt(m.total)}</td></>}</tr>)}
-              {months.length === 0 && <tr><td colSpan={7}><Empty>No {label.toLowerCase()} vouchers for {company} in this period.</Empty></td></tr>}
+              {months.length === 0 && <tr><td colSpan={7}><Empty>No {label.toLowerCase()} vouchers for {companyLabel(company)} in this period.</Empty></td></tr>}
             </tbody>
             {months.length > 0 && <tfoot><tr className="bg-slate-50 font-bold"><td className="px-4 py-2.5">Grand total</td><td className="px-4 py-2.5 text-right">{docs.length}</td><td className="px-4 py-2.5 text-right">{fmtAmt(sum('taxable'))}</td>
               {isTax && <><td className="px-4 py-2.5 text-right">{fmtAmt(sum('cgst'))}</td><td className="px-4 py-2.5 text-right">{fmtAmt(sum('sgst'))}</td><td className="px-4 py-2.5 text-right">{fmtAmt(sum('igst'))}</td><td className="px-4 py-2.5 text-right">{fmtAmt(sum('total'))}</td></>}</tr></tfoot>}
@@ -102,7 +103,7 @@ export default function Registers() {
                   {isTax && <><td className="px-4 py-2.5 text-right">{d.cgst ? fmtAmt(d.cgst) : '—'}</td><td className="px-4 py-2.5 text-right">{d.sgst ? fmtAmt(d.sgst) : '—'}</td><td className="px-4 py-2.5 text-right">{d.igst ? fmtAmt(d.igst) : '—'}</td><td className="px-4 py-2.5 text-right font-medium">{fmtAmt(d.total)}</td></>}
                 </tr>
               ))}
-              {docs.length === 0 && <tr><td colSpan={10}><Empty>No {label.toLowerCase()} vouchers for {company} in this period.</Empty></td></tr>}
+              {docs.length === 0 && <tr><td colSpan={10}><Empty>No {label.toLowerCase()} vouchers for {companyLabel(company)} in this period.</Empty></td></tr>}
             </tbody>
           </table>
         )}

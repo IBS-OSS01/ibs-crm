@@ -10,42 +10,31 @@ import MeetingNotesModal from '../components/MeetingNotesModal.jsx'
 import PipelineImportModal from '../components/PipelineImportModal.jsx'
 import ActivityFeedModal from '../components/ActivityFeedModal.jsx'
 import CompetitorModal from '../components/CompetitorModal.jsx'
+import BidsModal from '../components/BidsModal.jsx'
+import DealDatesModal from '../components/DealDatesModal.jsx'
+import OverdueAlerts from '../components/OverdueAlerts.jsx'
+import { usePipelineMode, savePipelineMode } from '../hooks/usePipelineMode.js'
+import {
+  getStages, getKanbanCols, getClosedStageIds, getDateLabels, normalizeStage, getStartDate, getEndDate,
+  endDateBadge, todayStr, cleanBids, ourRank, gapToL1Pct, bidsSummary, isClosedDeal, isManagerRole, dealOwnerIds,
+} from '../utils/pipelineConfig.js'
 import DealTasksModal  from '../components/DealTasksModal.jsx'
 import CreateProjectModal from '../components/CreateProjectModal.jsx'
 import UserSelector from '../../../components/common/UserSelector.jsx'
 import RequestUserModal from '../../../components/common/RequestUserModal.jsx'
+import { visibleCompanies, companyLabel, SINGLE_COMPANY } from '../../../lib/companyNames'
 
-// B2B sales pipeline stages — lead → prebid → bid → closing → hold | closed (won/lost/rejected/nobid)
-const STAGES = [
-  { id: 'lead',     label: 'Lead',     cls: 'border-slate-300',  color: 'bg-slate-100 text-slate-600' },
-  { id: 'prebid',   label: 'Pre-bid',  cls: 'border-blue-300',   color: 'bg-blue-100 text-blue-700' },
-  { id: 'bid',      label: 'Bid',      cls: 'border-amber-300',  color: 'bg-amber-100 text-amber-700' },
-  { id: 'closing',  label: 'Closing',  cls: 'border-purple-300', color: 'bg-purple-100 text-purple-700' },
-  { id: 'hold',     label: 'On Hold',  cls: 'border-cyan-300',   color: 'bg-cyan-100 text-cyan-700' },
-  { id: 'won',      label: 'Won',      cls: 'border-green-300',  color: 'bg-green-100 text-green-700' },
-  { id: 'lost',     label: 'Lost',     cls: 'border-red-300',    color: 'bg-red-100 text-red-700' },
-  { id: 'rejected', label: 'Rejected', cls: 'border-orange-300', color: 'bg-orange-100 text-orange-700' },
-  { id: 'nobid',    label: 'No Bid',   cls: 'border-slate-400',  color: 'bg-slate-200 text-slate-500' },
-]
-const CLOSED_STAGES = ['won', 'lost', 'rejected', 'nobid']
-// Kanban shows 6 columns; last column groups all 4 closed sub-states
-const KANBAN_COLS = [
-  { key: 'lead',    label: 'Lead',     stageIds: ['lead'],                          cls: 'border-slate-300' },
-  { key: 'prebid',  label: 'Pre-bid',  stageIds: ['prebid'],                        cls: 'border-blue-300' },
-  { key: 'bid',     label: 'Bid',      stageIds: ['bid'],                           cls: 'border-amber-300' },
-  { key: 'closing', label: 'Closing',  stageIds: ['closing'],                       cls: 'border-purple-300' },
-  { key: 'hold',    label: 'On Hold',  stageIds: ['hold'],                          cls: 'border-cyan-300' },
-  { key: 'closed',  label: 'Closed',   stageIds: ['won','lost','rejected','nobid'],  cls: 'border-green-300', isGroup: true },
-]
+// Pipeline stages come from ../utils/pipelineConfig.js: 'standard' (lead → prebid → bid → closing → hold | closed) or
+// 'tender' (lead → bid → closing → won/lost, with L1–L4 bid prices). The mode is chosen in the header by an admin.
 
-const COMPANIES = ['UIPL', 'Wayzim']
-const COMPANY_LABELS = { UIPL: 'UIPL', Wayzim: 'Wayzim Technology Co Ltd' }
+const COMPANIES = visibleCompanies(['UIPL', 'Wayzim'])
+const COMPANY_LABELS = { UIPL: companyLabel('UIPL'), Wayzim: companyLabel('Wayzim', { long: true }) }
 const COMPANY_COLORS = { UIPL: 'bg-blue-100 text-blue-700', Wayzim: 'bg-purple-100 text-purple-700' }
 const CURRENCIES = ['INR', 'USD', 'CNY']
 const CURRENCY_SYMBOLS = { INR: '₹', USD: '$', CNY: '¥' }
 // Default FX rates (INR per 1 unit). Refreshed from frankfurter.app on load.
 const DEFAULT_FX = { INR: 1, USD: 84, CNY: 11.5 }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayStr()   // local calendar date (was UTC, which is "yesterday" before 5:30 am IST)
 
 // Opportunity names used to be free-typed and drifted inconsistent across the
 // team. Build it instead from the structured fields that actually identify
@@ -137,6 +126,17 @@ export default function Pipeline() {
   // Safe UID — user is null until Firebase Auth resolves
   const uid = user?.uid || ''
 
+  // Pipeline flavour for this installation: 'standard' or 'tender' (see utils/pipelineConfig.js)
+  const { mode, isTender } = usePipelineMode()
+  const STAGES        = getStages(mode)
+  const CLOSED_STAGES = getClosedStageIds(mode)
+  const KANBAN_COLS   = getKanbanCols(mode)
+  const dateLabels    = getDateLabels(mode)
+  // Stage under which a saved deal is shown (tender mode folds Pre-bid/Hold into Bid and Rejected/No Bid into Lost).
+  // A stage that exists nowhere (legacy import) is left as-is so the admin "fix stage" banner still catches it.
+  const KNOWN_STAGE_IDS = getStages('standard').map(s => s.id)
+  const shownStage = d => (!d.stage || KNOWN_STAGE_IDS.includes(d.stage)) ? normalizeStage(d.stage, mode) : d.stage
+
   const userCompanies = userProfile?.companies || ['UIPL']
   const canSelectCompany = isAdmin
   // Default company: non-UIPL users default to Wayzim
@@ -148,7 +148,7 @@ export default function Pipeline() {
   // values like "negotiation"/"proposal" from an old import). These fully
   // exist in Firestore but never render on the board since no column claims
   // them — they were never deleted, just structurally invisible.
-  const VALID_STAGE_IDS = STAGES.map(s => s.id)
+  const VALID_STAGE_IDS = getStages('standard').map(s => s.id)
   const [fixingStageId, setFixingStageId] = useState(null)
   const mismatchedStageDeals = useMemo(
     () => deals.filter(d => d.stage && !VALID_STAGE_IDS.includes(d.stage)),
@@ -167,7 +167,7 @@ export default function Pipeline() {
     const s = (oldStage || '').toLowerCase()
     if (s.includes('negotiat')) return 'closing'
     if (s.includes('propos'))   return 'bid'
-    if (s.includes('quali'))    return 'prebid'
+    if (s.includes('quali'))    return normalizeStage('prebid', mode)
     return 'lead'
   }
 
@@ -190,6 +190,8 @@ export default function Pipeline() {
   const [meetingDeal, setMeetingDeal] = useState(null)        // deal whose notes modal is open
   const [activityDeal, setActivityDeal] = useState(null)     // deal whose activity feed is open
   const [competitorDeal, setCompetitorDeal] = useState(null) // deal whose competitor panel is open
+  const [bidsDeal, setBidsDeal]             = useState(null) // deal whose L1–L4 bids panel is open (tender mode)
+  const [datesDeal, setDatesDeal]           = useState(null) // deal whose start/end date panel is open
   const [tasksDeal, setTasksDeal]           = useState(null) // deal whose team/tasks modal is open
   const [showImport, setShowImport]         = useState(false)
   const [createProjectDeal, setCreateProjectDeal] = useState(null) // deal for CreateProjectModal
@@ -307,7 +309,7 @@ export default function Pipeline() {
   }
 
   const resetForm = () => {
-    setForm({ ...emptyForm, company: defaultCompany, identifiedDate: today(), closingDate: today() })
+    setForm({ ...emptyForm, company: defaultCompany, identifiedDate: today(), closingDate: isTender ? '' : today() })
     setEditing(null); setError('')
   }
 
@@ -354,7 +356,7 @@ export default function Pipeline() {
       stage: stageId || 'lead',
       company: defaultCompany,
       identifiedDate: today(),
-      closingDate: today(),
+      closingDate: isTender ? '' : today(),   // tender: the salesperson must enter the real end date
       salesManagerId:   selfId,
       salesManagerName: selfName,
       assignedUserIds:  selfId ? [selfId] : [],
@@ -373,8 +375,8 @@ export default function Pipeline() {
     setForm({
       title: d.title || '', customerId: d.customerId || '', endCustomerId: d.endCustomerId || '',
       siteId: d.siteId || '', warehouseId: d.warehouseId || '', value: d.value ?? '', currency: d.currency || 'INR',
-      stage: d.stage || 'lead', notes: d.notes || '', company: d.company || defaultCompany,
-      identifiedDate: d.identifiedDate || today(), closingDate: d.closingDate || today(),
+      stage: shownStage(d), notes: d.notes || '', company: d.company || defaultCompany,
+      identifiedDate: getStartDate(d) || today(), closingDate: d.closingDate || (isTender ? '' : today()),
       salesManagerId: mgId, salesManagerName: mgName,
       teamMembers: tm, assignedUserIds: ids,
       dealType: d.dealType || 'new_business',
@@ -404,6 +406,10 @@ export default function Pipeline() {
     if (!(form.products || []).length) { setError('At least one Product / Solution is required.'); return }
     if (!form.throughputPPH) { setError('Throughput is required.'); return }
     if (!form.notes.trim())  { setError('Additional details (Notes) are required.'); return }
+    if (isTender) {
+      if (!form.closingDate) { setError('End Date is required — enter the tender due / expected closing date.'); return }
+      if (form.identifiedDate && form.closingDate < form.identifiedDate) { setError('End Date cannot be before the Start Date.'); return }
+    }
     const customer = customers.find(c => c.id === form.customerId)
     const site     = sites.find(s => s.id === form.siteId)
     const title    = buildOpportunityTitle(form, customer, site)
@@ -525,6 +531,16 @@ export default function Pipeline() {
     setCompetitorDeal(updatedDeal)
   }
 
+  // Called by BidsModal (L1–L4 prices) and DealDatesModal (start / end dates) after they save
+  const handleBidsUpdate = (updatedDeal) => {
+    setDeals(prev => prev.map(d => d.id === updatedDeal.id ? updatedDeal : d))
+    setBidsDeal(updatedDeal)
+  }
+  const handleDatesUpdate = (updatedDeal) => {
+    setDeals(prev => prev.map(d => d.id === updatedDeal.id ? { ...d, ...updatedDeal } : d))
+    setDatesDeal(null)
+  }
+
   // Deduplicated competitor objects across all deals — latest updatedAt per name wins.
   // Passed to CompetitorModal so users can pick an existing competitor instead of re-entering.
   const allCompetitors = useMemo(() => {
@@ -570,8 +586,9 @@ export default function Pipeline() {
 
     const headers = [
       'Title', 'Customer', 'Site', 'Stage', 'Value (₹)', 'Company',
-      'Sales Manager', 'Team Members', 'Identified Date', 'Expected Close Date',
+      'Sales Manager', 'Team Members', isTender ? 'Start Date' : 'Identified Date', isTender ? 'End Date' : 'Expected Close Date',
       'Days to Close', 'Project #', 'Notes', 'Last Meeting Date', 'Next Action',
+      ...(isTender ? ['L1', 'L2', 'L3', 'L4', 'Our Rank'] : []),
     ]
     const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`
     const rows = allVisible.map(d => {
@@ -595,6 +612,10 @@ export default function Pipeline() {
         d.notes || '',
         lastNote?.date || '',
         lastNote?.nextAction || '',
+        ...(isTender ? [
+          ...['L1', 'L2', 'L3', 'L4'].map(r => { const b = cleanBids(d.bids).find(x => x.rank === r); return b ? `${b.bidder}${b.price != null ? ' @ ' + b.price : ''}${b.isOurs ? ' (ours)' : ''}` : '' }),
+          ourRank(d.bids) || '',
+        ] : []),
       ].map(escCsv).join(',')
     })
 
@@ -610,7 +631,7 @@ export default function Pipeline() {
 
   const moveStage = async (dealId, stage) => {
     const deal = deals.find(d => d.id === dealId)
-    if (!deal || deal.stage === stage) return
+    if (!deal || shownStage(deal) === stage) return
     try {
       const seStage = CRM_TO_SE[stage] || 'concept_scoping'
       await updateDoc(doc(db, 'crm_deals', dealId), { stage, seStage, updatedAt: new Date().toISOString() })
@@ -683,6 +704,22 @@ export default function Pipeline() {
           <p className="text-slate-500 text-sm">Drag cards between stages · click 📋 to view activity feed</p>
         </div>
         <div className="flex gap-2">
+          {isAdmin && (
+            <select value={mode}
+              onChange={async e => {
+                const next = e.target.value
+                if (next === mode) return
+                if (!window.confirm(next === 'tender'
+                  ? 'Switch to the TENDER pipeline (Lead → Bid → Closing → Won/Lost, with L1–L4 bid prices)?\n\nNo deal is changed — Pre-bid / On Hold deals are shown under Bid, Rejected / No Bid under Lost. This applies to everyone.'
+                  : 'Switch back to the STANDARD pipeline (Lead → Pre-bid → Bid → Closing → On Hold → Closed)?\n\nNo deal is changed. This applies to everyone.')) return
+                try { await savePipelineMode(next) } catch (err) { setError('Could not save the pipeline setting: ' + err.message) }
+              }}
+              className="px-2 py-2 bg-slate-100 border border-slate-200 text-slate-700 text-sm rounded-lg"
+              title="Pipeline style for this company (admin only)">
+              <option value="standard">Pipeline: Standard</option>
+              <option value="tender">Pipeline: Tender</option>
+            </select>
+          )}
           <button onClick={handleRefresh} disabled={refreshing}
             className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition disabled:opacity-50"
             title="Pull the latest deals, customers, and team changes from other users">
@@ -712,6 +749,8 @@ export default function Pipeline() {
       </div>
 
       {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm flex-shrink-0">{error}</div>}
+
+      <OverdueAlerts deals={deals} mode={mode} onUpdateDates={setDatesDeal} />
 
       {isAdmin && mismatchedStageDeals.length > 0 && (
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm flex-shrink-0 space-y-2">
@@ -775,11 +814,11 @@ export default function Pipeline() {
       <div className="flex items-center gap-4 flex-shrink-0 flex-wrap">
         {isSalesAssistant ? (
           <span className="px-3 py-1.5 text-sm font-medium bg-purple-600 text-white rounded-lg border border-purple-700">
-            Wayzim (view only)
+            {companyLabel('Wayzim')} (view only)
           </span>
         ) : (
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">
-          {['all', 'UIPL', 'Wayzim'].map(co => (
+          {['all', ...COMPANIES].map(co => (
             <button key={co} onClick={() => setCompanyFilter(co)}
               className={`px-4 py-1.5 font-medium transition ${companyFilter === co
                 ? co === 'UIPL' ? 'bg-blue-600 text-white' : co === 'Wayzim' ? 'bg-purple-600 text-white' : 'bg-slate-700 text-white'
@@ -885,7 +924,7 @@ export default function Pipeline() {
                     return <option key={s.id} value={s.id}>{s.siteName}{tag}</option>
                   })}
               </select>
-              <p className="text-xs text-slate-400 mt-1">UIPL won opportunities auto-create a Finance project. Wayzim won opportunities promote the site only.</p>
+              <p className="text-xs text-slate-400 mt-1">{SINGLE_COMPANY ? 'Won opportunities auto-create a Finance project.' : `${companyLabel('UIPL')} won opportunities auto-create a Finance project. ${companyLabel('Wayzim')} won opportunities promote the site only.`}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Supply Warehouse</label>
@@ -930,14 +969,18 @@ export default function Pipeline() {
               </div>
             )}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Opportunity Identified Date</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">{dateLabels.startLabel}</label>
+              {/* Tender mode: the start date is the day the lead was created — set automatically, only an admin can change it */}
               <input type="date" value={form.identifiedDate} onChange={e => setForm(p => ({ ...p, identifiedDate: e.target.value }))}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                disabled={isTender && !isAdmin}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Expected Closing Date</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">{dateLabels.endLabel}{isTender && ' *'}</label>
               <input type="date" value={form.closingDate} onChange={e => setForm(p => ({ ...p, closingDate: e.target.value }))}
+                min={isTender ? form.identifiedDate || undefined : undefined}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              {isTender && <p className="text-[11px] text-slate-400 mt-1">If this date passes and the deal is still open, you and the managers are alerted to update it.</p>}
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1226,7 +1269,7 @@ export default function Pipeline() {
                 : salesFilter === 'unassigned' ? ids.length === 0
                 : ids.includes(salesFilter)
             })
-            const colDeals = visibleDeals.filter(d => col.stageIds.includes(d.stage || 'lead'))
+            const colDeals = visibleDeals.filter(d => col.stageIds.includes(shownStage(d)))
             // Sum values converted to displayCurrency (use stored valueINR as source of truth)
             const colValue = colDeals.reduce((sum, d) => {
               const inINR = d.valueINR ?? (Number(d.value) * (fxRates[d.currency || 'INR'] || 1))
@@ -1234,8 +1277,9 @@ export default function Pipeline() {
             }, 0)
 
             const renderCard = (d) => {
-              const stageObj = STAGES.find(s => s.id === (d.stage || 'lead'))
-              const isClosed = CLOSED_STAGES.includes(d.stage)
+              const stageObj = STAGES.find(s => s.id === shownStage(d))
+              const isClosed = isClosedDeal(d)
+              const canTouch = canEdit || isManagerRole(role) || dealOwnerIds(d).includes(uid)   // may update bids / dates
               return (
                 <div key={d.id} draggable={canEdit} onDragStart={canEdit ? () => setDragId(d.id) : undefined} onDragEnd={canEdit ? () => setDragId(null) : undefined}
                   className={`bg-white rounded-lg shadow-sm border border-slate-200 p-3 ${canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}>
@@ -1252,7 +1296,44 @@ export default function Pipeline() {
                     </p>
                   )}
                   {d.warehouseName && <p className="text-xs text-slate-400">🏭 {d.warehouseName}</p>}
-                  {d.closingDate && !isClosed && (() => {
+                  {isTender && (() => {
+                    const badge = endDateBadge(d)
+                    const tone = { overdue: 'bg-red-100 text-red-700 font-bold', warn: 'bg-amber-100 text-amber-700 font-semibold', ok: 'bg-slate-100 text-slate-500' }
+                    return (
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap text-xs text-slate-500">
+                        <span title="Start date (lead created)">📅 {getStartDate(d) || '—'} → {getEndDate(d) || '—'}</span>
+                        {badge && (
+                          <button type="button" disabled={!canTouch} onClick={e => { e.stopPropagation(); setDatesDeal(d) }}
+                            title={badge.tone === 'overdue' ? 'End date has passed — click to update the dates' : 'Update start / end date'}
+                            className={`px-1.5 py-0.5 rounded-lg ${tone[badge.tone]} ${canTouch ? 'hover:opacity-80' : ''}`}>
+                            {badge.tone === 'overdue' ? '⚠ ' : ''}{badge.text}
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })()}
+                  {isTender && (() => {
+                    const bids = cleanBids(d.bids)
+                    const rank = ourRank(d.bids), gap = gapToL1Pct(d.bids)
+                    return (
+                      <div className="mt-1 text-xs">
+                        {bids.length > 0 && (
+                          <p className="text-slate-600" title={bidsSummary(d.bids, n => Number(n).toLocaleString('en-IN'))}>
+                            {rank && <span className="font-semibold text-indigo-700">We are {rank}</span>}
+                            {rank && gap != null && gap > 0 && <span className="text-slate-400"> · {gap}% above L1</span>}
+                            {!rank && <span className="text-slate-400">{bids.length} bid{bids.length > 1 ? 's' : ''} recorded</span>}
+                          </p>
+                        )}
+                        {canTouch && (
+                          <button type="button" onClick={e => { e.stopPropagation(); setBidsDeal(d) }}
+                            className="text-indigo-600 hover:text-indigo-800 hover:underline font-medium">
+                            {bids.length ? '🏷 Edit L1–L4 bids' : '🏷 Add L1–L4 bids'}
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })()}
+                  {!isTender && d.closingDate && !isClosed && (() => {
                     const daysLeft = Math.ceil((new Date(d.closingDate) - new Date()) / 86400000)
                     const cls = daysLeft < 0 ? 'text-red-600 font-bold' : daysLeft <= 7 ? 'text-amber-600 font-semibold' : 'text-slate-400'
                     const label = daysLeft < 0 ? `⚠ Overdue ${Math.abs(daysLeft)}d` : daysLeft === 0 ? '⚠ Closes today' : `Close: ${d.closingDate}`
@@ -1412,10 +1493,10 @@ export default function Pipeline() {
                     </div>
                     {isSalesAssistant ? (
                       <span className="text-xs border border-slate-200 rounded-lg px-2 py-0.5 text-slate-500 bg-slate-50">
-                        {STAGES.find(s => s.id === (d.stage || 'lead'))?.label || d.stage}
+                        {STAGES.find(s => s.id === shownStage(d))?.label || d.stage}
                       </span>
                     ) : (
-                    <select value={d.stage || 'lead'} onChange={e => moveStage(d.id, e.target.value)}
+                    <select value={shownStage(d)} onChange={e => moveStage(d.id, e.target.value)}
                       className="text-xs border border-slate-200 rounded-lg px-1 py-0.5 text-slate-600 focus:outline-none">
                       {STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                     </select>
@@ -1443,7 +1524,7 @@ export default function Pipeline() {
                     // Closed column: sub-grouped by outcome
                     CLOSED_STAGES.map(sid => {
                       const subStage = STAGES.find(s => s.id === sid)
-                      const subDeals = colDeals.filter(d => (d.stage || 'lead') === sid)
+                      const subDeals = colDeals.filter(d => shownStage(d) === sid)
                       if (subDeals.length === 0) return null
                       return (
                         <div key={sid}>
@@ -1497,6 +1578,26 @@ export default function Pipeline() {
           onClose={() => setCompetitorDeal(null)}
           onDealUpdate={handleCompetitorUpdate}
           allCompetitors={allCompetitors}
+        />
+      )}
+
+      {/* L1–L4 bids (tender mode) */}
+      {bidsDeal && (
+        <BidsModal
+          deal={bidsDeal}
+          onClose={() => setBidsDeal(null)}
+          onDealUpdate={handleBidsUpdate}
+          competitorNames={allCompetitors.map(c => c.name)}
+        />
+      )}
+
+      {/* Start / end date panel — opened from the overdue banner or a card's date badge */}
+      {datesDeal && (
+        <DealDatesModal
+          deal={datesDeal}
+          mode={mode}
+          onClose={() => setDatesDeal(null)}
+          onSaved={handleDatesUpdate}
         />
       )}
 

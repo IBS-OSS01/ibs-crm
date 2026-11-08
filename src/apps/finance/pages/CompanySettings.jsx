@@ -5,9 +5,10 @@ import { useAuth } from '../../../context/AuthContext'
 import { INDIA_STATES } from '../utils/indiaConstants.js'
 import { COMPANY_DEFAULTS } from '../utils/companyDefaults.js'
 import { BRAND, resetBrandCache } from '../../../lib/brand.js'
+import { companyLabel } from '../../../lib/companyNames'
 
 const COMPANIES = ['UIPL']
-const COMPANY_LABELS = { UIPL: BRAND.companyShort, Wayzim: 'Wayzim Technology Co Ltd' }
+const COMPANY_LABELS = { UIPL: companyLabel('UIPL'), Wayzim: companyLabel('Wayzim', { long: true }) }
 
 const EMPTY = {
   legalName: '', displayName: '', logoDataUrl: '', companyId: '', gstin: '', pan: '', tan: '', tdsPersonName: '', tdsPersonDesignation: '', booksLockedUpTo: '', state: '', stateCode: '',
@@ -118,7 +119,7 @@ export default function CompanySettings() {
     if (!d || !d.legalName) return (
       <div className="text-center py-12 text-slate-400">
         <p className="text-4xl mb-3">🏢</p>
-        <p className="font-medium">No details configured yet for {activeCompany}</p>
+        <p className="font-medium">No details configured yet for {companyLabel(activeCompany)}</p>
         {isAdmin && <p className="text-sm mt-1">Click ✏️ Edit to add company information</p>}
       </div>
     )

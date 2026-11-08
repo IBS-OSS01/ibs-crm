@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react'
 import { collection, getDocs, addDoc, doc, deleteDoc, getCachedSnap, numbered } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { companyLabel } from '../../../lib/companyNames'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const getFY = () => { const d = new Date(); const y = d.getFullYear(); const m = d.getMonth() + 1; const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s + 1).slice(2)}` }
@@ -163,7 +164,7 @@ export default function JournalEntries() {
               <div>
                 <label className={lbl}>Entity</label>
                 <select className={inp} value={form.company} onChange={e => setForm(p => ({ ...p, company: e.target.value }))}>
-                  <option>UIPL</option>
+                  <option value="UIPL">{companyLabel('UIPL')}</option>
                 </select>
               </div>
               <div className="col-span-2 md:col-span-2">

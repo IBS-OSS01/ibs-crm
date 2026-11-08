@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { collection, getDocs, updateDoc, doc, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { companyLabel } from '../../../lib/companyNames'
 
 const TASK_STATUS = {
   pending:          { label: 'Awaiting Your Response', cls: 'bg-amber-100 text-amber-700',   icon: '⏳' },
@@ -148,7 +149,7 @@ export default function MyTasks() {
                 <div className="p-4">
                   {/* Deal label */}
                   <p className="text-xs text-slate-400 font-medium mb-1">
-                    🔗 {task.dealTitle || task.dealId} · {task.company}
+                    🔗 {task.dealTitle || task.dealId} · {companyLabel(task.company)}
                   </p>
 
                   <div className="flex items-start justify-between gap-2">

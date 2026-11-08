@@ -4,6 +4,7 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { computeAccountBalances } from '../utils/ledger.js'
 import { useFinanceData, invalidateFinanceCache } from '../hooks/useFinanceData.js'
+import { companyLabel } from '../../../lib/companyNames'
 
 // Individual bank/cash accounts are tracked here as master data (name, account
 // number, IFSC, opening balance). They are NOT individually mapped in the
@@ -121,7 +122,7 @@ export default function BankAccounts() {
       <div className="grid grid-cols-2 gap-4">
         {COMPANIES.map(co => (
           <div key={co} className="bg-white rounded-2xl shadow-card border border-slate-200/70 p-4">
-            <p className="text-xs text-slate-400 uppercase tracking-wide">Total Bank &amp; Cash per books — {co}</p>
+            <p className="text-xs text-slate-400 uppercase tracking-wide">Total Bank &amp; Cash per books — {companyLabel(co)}</p>
             <p className={`text-xl font-bold mt-1 ${glCashByCompany[co] >= 0 ? 'text-blue-700' : 'text-red-700'}`}>
               {(glCashByCompany[co] || 0) < 0 ? '−' : ''}₹{Math.abs(glCashByCompany[co] || 0).toLocaleString('en-IN')}
             </p>
@@ -149,7 +150,7 @@ export default function BankAccounts() {
               <div>
                 <label className={lbl}>Company</label>
                 <select className={inp} value={form.company} onChange={e => setForm(p => ({ ...p, company: e.target.value }))}>
-                  {COMPANIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {COMPANIES.map(c => <option key={c} value={c}>{companyLabel(c)}</option>)}
                 </select>
               </div>
               {form.type === 'bank' && (

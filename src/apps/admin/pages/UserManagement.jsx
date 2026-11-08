@@ -5,13 +5,14 @@ import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from '../../..
 import { auth, db, firebaseConfig } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { ensureDefaultRoles } from '../defaultRoles'
+import { visibleCompanies, companyLabel } from '../../../lib/companyNames'
 
 // These map 1:1 to the module tiles in Layout.jsx
 const MODULES = ['CRM', 'SERVICES', 'HR', 'PROJECTS', 'FINANCE', 'SALESENG']
 const MODULE_LABELS = { CRM: 'CRM', SERVICES: 'Services', HR: 'HR', PROJECTS: 'Projects', FINANCE: 'Finance', SALESENG: 'Sales Eng' }
 
 // Which company's data this user belongs to.
-const COMPANIES = ['UIPL', 'Wayzim']
+const COMPANIES = visibleCompanies(['UIPL', 'Wayzim'])
 
 // 3-state access rights: none → view → edit (cycles on click)
 const RIGHTS_CYCLE = ['none', 'view', 'edit']
@@ -331,7 +332,7 @@ export default function UserManagement() {
                 {COMPANIES.map(c => (
                   <button type="button" key={c} onClick={() => toggleCompany(c)}
                     className={`px-3 py-1 rounded-lg text-xs font-medium border transition ${form.companies.includes(c) ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-slate-600 border-slate-300'}`}>
-                    {c}
+                    {companyLabel(c)}
                   </button>
                 ))}
               </div>

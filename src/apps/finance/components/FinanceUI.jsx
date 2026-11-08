@@ -4,6 +4,7 @@ import React, { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth, usePermissions } from '../../../context/AuthContext'
 import { COMPANIES, currentFY, fyRange, fmtAmt, drCr } from '../utils/financeConstants.js'
+import { companyLabel, SINGLE_COMPANY } from '../../../lib/companyNames'
 
 export const inputCls = 'px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 export const formInputCls = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
@@ -33,13 +34,13 @@ export function CompanyToggle({ value, onChange }) {
   const allowed = useAllowedCompanies()
   // if the page you were on had Wayzim selected and you moved to a UIPL-only screen, fall back to UIPL
   useEffect(() => { if (!allowed.includes(value)) onChange(allowed[0]) }, [allowed.join('|'), value]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (allowed.length < 2) return <span className="px-4 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium" title="Wayzim only sells — UIPL handles this on its behalf">UIPL</span>
+  if (allowed.length < 2) return <span className="px-4 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium" title={SINGLE_COMPANY ? undefined : `${companyLabel('Wayzim')} only sells — ${companyLabel('UIPL')} handles this on its behalf`}>{companyLabel('UIPL')}</span>
   return (
     <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">
       {allowed.map(co => (
         <button key={co} onClick={() => onChange(co)}
           className={`px-4 py-1.5 font-medium transition ${value === co ? (co === 'UIPL' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-          {co}
+          {companyLabel(co)}
         </button>
       ))}
     </div>

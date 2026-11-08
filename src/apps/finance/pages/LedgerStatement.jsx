@@ -8,6 +8,7 @@ import { VOUCHER_TYPES, kindOfSource, fmtAmt, fmtDrCr, fyRange, currentFY } from
 import { downloadXlsx, downloadCsv, printReport } from '../utils/exportUtils.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { ReportShell, CompanyToggle, DateRange, ExportBar, DrCr, Badge, Empty, inputCls, cardCls } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 const MODES = [
   { key: 'customer', label: 'Customers', control: '1200' },
@@ -59,7 +60,7 @@ export default function LedgerStatement() {
     ...stmt.rows.map(r => [r.date, VOUCHER_TYPES[kindOfSource(r.sourceType)]?.label || (r.sourceType === 'opening' ? 'Opening' : r.sourceType), r.docNo, r.particulars, r.debit || '', r.credit || '', r.balance]),
     ['', '', '', 'Closing balance', stmt.totalDebit, stmt.totalCredit, stmt.closing],
   ] : [['No data']]
-  const title = `Ledger — ${selectedName} (${company}) ${period.from} to ${period.to}`
+  const title = `Ledger — ${selectedName} (${companyLabel(company)}) ${period.from} to ${period.to}`
 
   const openRow = (r) => {
     const key = `${r.sourceType}:${r.sourceId}`
@@ -70,7 +71,7 @@ export default function LedgerStatement() {
   return (
     <ReportShell title="Ledger Statement" subtitle="A customer's, vendor's or any account's full ledger — opening balance, every voucher, running balance."
       loading={loading}
-      exportBar={stmt && <ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Ledger', rows: sheet() }])} onCsv={() => downloadCsv(title, sheet())} onPrint={() => printReport({ title: `Ledger: ${selectedName}`, subtitle: `${company} · ${period.from} to ${period.to}`, rows: sheet() })} />}
+      exportBar={stmt && <ExportBar onXlsx={() => downloadXlsx(title, [{ name: 'Ledger', rows: sheet() }])} onCsv={() => downloadCsv(title, sheet())} onPrint={() => printReport({ title: `Ledger: ${selectedName}`, subtitle: `${companyLabel(company)} · ${period.from} to ${period.to}`, rows: sheet() })} />}
       filters={<>
         <CompanyToggle value={company} onChange={c => { setCompany(c); setSelected('') }} />
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">

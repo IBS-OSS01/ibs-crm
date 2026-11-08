@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { collection, getDocs, doc, updateDoc, deleteDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { companyLabel } from '../../../lib/companyNames'
 
 const statusOf = (o) => {
   const paid = Number(o.amountPaid) || 0
@@ -118,7 +119,7 @@ export default function Orders() {
                   <td className="px-4 py-3 text-slate-600">{o.date || '—'}</td>
                   <td className="px-4 py-3 font-medium text-slate-800">{o.customerName || '—'}</td>
                   <td className="px-4 py-3">
-                    {o.company && <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${COMPANY_COLORS[o.company] || 'bg-slate-100 text-slate-600'}`}>{o.company}</span>}
+                    {o.company && <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${COMPANY_COLORS[o.company] || 'bg-slate-100 text-slate-600'}`}>{companyLabel(o.company)}</span>}
                   </td>
                   <td className="px-4 py-3 text-right text-slate-700">₹{(Number(o.totalAmount) || 0).toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3 text-right text-slate-700">₹{(Number(o.amountPaid) || 0).toLocaleString('en-IN')}</td>

@@ -11,6 +11,7 @@ import { buildZohoFixes } from '../utils/zohoFixes.js'
 import { buildPayrollMirror } from '../utils/payrollMirror.js'
 import { buildZohoSync } from '../utils/zohoSync.js'
 import { invalidateFinanceCache } from '../hooks/useFinanceData.js'
+import { companyLabel } from '../../../lib/companyNames'
 
 export default function Outstanding() {
   const { kind: kindParam } = useParams()
@@ -49,7 +50,7 @@ export default function Outstanding() {
     { name: 'Bill-wise', rows: [['Party', 'Bill / Voucher', 'Their ref', 'Bill date', 'Due date', 'Original', 'Pending', 'Days overdue'],
       ...shown.flatMap(p => p.bills.map(b => [p.name, b.docNo, b.externalRef, b.date, b.dueDate, b.original, b.pending, Math.max(b.daysOverdue, 0)]))] },
   ])
-  const title = `Outstanding ${label} — ${company} as on ${asOf}`
+  const title = `Outstanding ${label} — ${companyLabel(company)} as on ${asOf}`
 
   const copyReminder = (p) => {
     const lines = p.bills.map(b => `• ${b.docNo}${b.externalRef ? ` (${b.externalRef})` : ''} dated ${b.date}, due ${b.dueDate}: ₹${fmtAmt(b.pending)}${b.daysOverdue > 0 ? ` — ${b.daysOverdue} days overdue` : ''}`).join('\n')
@@ -61,7 +62,7 @@ export default function Outstanding() {
   return (
     <ReportShell title={`Outstanding ${label}`} loading={loading}
       subtitle="Bill-wise pending amounts with ageing. Receipts, credit notes and payments are matched to bills by reference first, then oldest-first."
-      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, sheets())} onCsv={() => downloadCsv(title, sheets()[0].rows)} onPrint={() => printReport({ title: `Outstanding ${label}`, subtitle: `${company} · as on ${asOf}`, rows: sheets()[0].rows })} />}
+      exportBar={<ExportBar onXlsx={() => downloadXlsx(title, sheets())} onCsv={() => downloadCsv(title, sheets()[0].rows)} onPrint={() => printReport({ title: `Outstanding ${label}`, subtitle: `${companyLabel(company)} · as on ${asOf}`, rows: sheets()[0].rows })} />}
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">
@@ -126,7 +127,7 @@ export default function Outstanding() {
                 </React.Fragment>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={AGE_BUCKETS.length + 4}><Empty>Nothing outstanding for {company} as on {asOf}.</Empty></td></tr>}
+            {shown.length === 0 && <tr><td colSpan={AGE_BUCKETS.length + 4}><Empty>Nothing outstanding for {companyLabel(company)} as on {asOf}.</Empty></td></tr>}
           </tbody>
           {shown.length > 0 && (
             <tfoot><tr className="bg-slate-50 font-bold"><td className="px-4 py-2.5">Total</td><td className="px-3 py-2.5 text-right">{fmtAmt(totals.total)}</td>

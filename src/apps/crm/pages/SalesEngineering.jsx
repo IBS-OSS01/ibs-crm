@@ -4,6 +4,7 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { SE_TO_CRM } from '../../../lib/stageMapping'
+import { companyLabel } from '../../../lib/companyNames'
 
 // ── DAP Workflow ──────────────────────────────────────────────────────────────
 const DAP_STEPS = [
@@ -790,7 +791,7 @@ export default function SalesEngineering() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-16 text-center">
               <p className="text-4xl mb-3">⚡</p>
               <p className="text-slate-600 font-semibold">No active opportunities</p>
-              <p className="text-slate-400 text-sm mt-1">Wayzim new business &amp; upgradation opportunities will appear here.</p>
+              <p className="text-slate-400 text-sm mt-1">{companyLabel('Wayzim')} new business &amp; upgradation opportunities will appear here.</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -910,7 +911,7 @@ export default function SalesEngineering() {
               <p className="text-2xl mb-2">📋</p>
               <p className="text-sm">No won opportunities requiring DAP.</p>
               <p className="text-xs mt-1 max-w-xs mx-auto">
-                DAP applies only to <strong>Wayzim · New Business</strong> won orders. Spare supply and
+                DAP applies only to <strong>{companyLabel('Wayzim')} · New Business</strong> won orders. Spare supply and
                 Service/AMC orders do not require a Design Approval Process.
               </p>
             </div>

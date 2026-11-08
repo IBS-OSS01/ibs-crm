@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { collection, getDocs, doc, updateDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { companyLabel } from '../../../lib/companyNames'
 
 const STATUS_COLORS = {
   lead:    'bg-slate-100 text-slate-600',
@@ -230,7 +231,7 @@ export default function ServiceSites() {
                   <td className="px-4 py-3">
                     {s.company && (
                       <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${s.company === 'UIPL' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
-                        {s.company}
+                        {companyLabel(s.company)}
                       </span>
                     )}
                   </td>

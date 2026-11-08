@@ -13,6 +13,7 @@ import PartyProfile from '../components/PartyProfile.jsx'
 import PartyForm from '../components/PartyForm.jsx'
 import { canFillFromGst, fillFromGst } from '../utils/gstFill.js'
 import { ReportShell, Badge, Empty, cardCls, btnPrimary, btnGhost, formInputCls, inputCls, useFinancePerms } from '../components/FinanceUI.jsx'
+import { companyLabel } from '../../../lib/companyNames'
 
 export default function Parties() {
   const { canWrite } = useFinancePerms()
@@ -188,7 +189,7 @@ export default function Parties() {
                 <Field label="Amount (₹)"><input type="number" min="0" step="any" value={form.openingBalance} onChange={set('openingBalance')} className={formInputCls} /></Field>
                 <Field label="Dr / Cr"><select value={form.openingType} onChange={set('openingType')} className={formInputCls}><option>Dr</option><option>Cr</option></select></Field>
                 <Field label="As on"><input type="date" value={form.openingDate} onChange={set('openingDate')} className={formInputCls} max={todayStr()} /></Field>
-                <Field label="Company"><select value={form.openingCompany} onChange={set('openingCompany')} className={formInputCls}>{COMPANIES.map(c => <option key={c}>{c}</option>)}</select></Field>
+                <Field label="Company"><select value={form.openingCompany} onChange={set('openingCompany')} className={formInputCls}>{COMPANIES.map(c => <option key={c} value={c}>{companyLabel(c)}</option>)}</select></Field>
               </div>
               <p className="text-xs text-slate-400">{isCust ? 'Dr = the customer owed you this much on that date.' : 'Cr = you owed the vendor this much on that date.'}</p>
             </div>
