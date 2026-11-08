@@ -9,6 +9,7 @@ import { amountInWords } from '../utils/indiaConstants.js'
 import { Badge, btnGhost, btnPrimary, useFinancePerms } from './FinanceUI.jsx'
 import AttachmentPanel from './AttachmentPanel.jsx'
 import { PO_TERMS, termsHtml } from '../utils/poTerms.js'
+import { printLogoHtml } from '../../../lib/brandLogo.js'
 
 const LEGACY_PAGES = {
   finance_invoices: ['/finance/invoices', 'Invoices'],
@@ -26,7 +27,8 @@ function printVoucher(entry, voucher, lines, seller) {
   const html = `<!DOCTYPE html><html><head><title>${esc(meta.label)} ${esc(entry.number)}</title><style>
     body{font-family:Arial,sans-serif;font-size:12px;padding:22px;color:#111}table{width:100%;border-collapse:collapse;margin:8px 0}
     th,td{padding:5px 7px;border-bottom:1px solid #ddd;text-align:left}th{background:#f1f5f9;font-size:11px;text-transform:uppercase}h2{margin:0}small{color:#666}</style></head><body>
-    <h2>${esc(seller?.legalName || entry.company)}</h2><div>${esc([seller?.address, seller?.city, seller?.state].filter(Boolean).join(', '))}${seller?.gstin ? ` · GSTIN ${esc(seller.gstin)}` : ''}</div>
+    <div style="display:flex;gap:12px;align-items:center">${printLogoHtml(seller?.logoDataUrl, { height: 56, alt: seller?.legalName || entry.company })}
+    <div><h2>${esc(seller?.legalName || entry.company)}</h2><div>${esc([seller?.address, seller?.city, seller?.state].filter(Boolean).join(', '))}${seller?.gstin ? ` · GSTIN ${esc(seller.gstin)}` : ''}</div></div></div>
     <h3 style="margin:14px 0 4px">${esc(meta.label)} Voucher</h3>
     <div><b>No:</b> ${esc(entry.number)} &nbsp; <b>Date:</b> ${esc(entry.date)} ${entry.partyName ? `&nbsp; <b>Party:</b> ${esc(entry.partyName)}` : ''}
     ${voucher?.refNumber ? `&nbsp; <b>Ref:</b> ${esc(voucher.refNumber)}` : ''}</div>

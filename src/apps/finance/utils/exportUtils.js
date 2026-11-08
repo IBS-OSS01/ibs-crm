@@ -2,6 +2,7 @@
 // (first row = header). Numbers stay numbers in Excel so the accountant can sum
 // columns without cleaning the data first.
 import * as XLSX from 'xlsx'
+import { printLogoHtml } from '../../../lib/brandLogo.js'
 
 const safeName = (s) => (s || 'report').replace(/[^\w\-]+/g, '_')
 
@@ -48,7 +49,7 @@ export function printReport({ title, subtitle = '', rows, rightAlignFrom = 1 }) 
   }
   const html = `<!DOCTYPE html><html><head><title>${escHtml(title)}</title>
   <style>body{font-family:Arial,sans-serif;font-size:12px;color:#111;padding:18px}h2{margin:0 0 2px}p{margin:0 0 12px;color:#555}table{width:100%;border-collapse:collapse}@media print{body{padding:6px}}</style></head>
-  <body><h2>${escHtml(title)}</h2><p>${escHtml(subtitle)}</p>
+  <body><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">${printLogoHtml('', { height: 40 })}<div><h2>${escHtml(title)}</h2><p style="margin:0">${escHtml(subtitle)}</p></div></div><div style="height:8px"></div>
   <table><thead><tr>${head.map((c, i) => cell(c, i, 'th')).join('')}</tr></thead>
   <tbody>${body.map(r => `<tr>${r.map((c, i) => cell(c, i, 'td')).join('')}</tr>`).join('')}</tbody></table></body></html>`
   const w = window.open('', '_blank', 'width=1000,height=800')

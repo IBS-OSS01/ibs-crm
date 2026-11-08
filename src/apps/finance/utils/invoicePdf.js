@@ -9,7 +9,7 @@ const M = 36                                           // page margin
 const clean = (s) => String(s ?? '').replace(/₹/g, 'Rs.').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\r/g, '').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?')
 const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export async function buildInvoicePdf({ inv, items, seller = {}, gstLines = [], subTotal, roundOff = 0, total, typeLabel = 'Tax Invoice', totalInWords = '', symbol = 'Rs.' }) {
+export async function buildInvoicePdf({ logo = null, inv, items, seller = {}, gstLines = [], subTotal, roundOff = 0, total, typeLabel = 'Tax Invoice', totalInWords = '', symbol = 'Rs.' }) {
   const { PDFDocument, StandardFonts, rgb, PDFName, PDFString } = await import('pdf-lib')
   const doc = await PDFDocument.create()
   doc.setTitle(`${typeLabel} ${inv.invoiceNumber || ''}`); doc.setProducer('India Business Suite'); doc.setCreator(seller.legalName || inv.company || '')
@@ -33,14 +33,24 @@ export async function buildInvoicePdf({ inv, items, seller = {}, gstLines = [], 
   }
   const hr = (yy, color = line, x1 = M, x2 = A4[0] - M, th = 0.6) => page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: th, color })
 
-  // ── header
-  text(seller.legalName || inv.company || '', M, y - 14, { size: 15, f: bold, color: blue })
+  // ── header (the logo - PNG bytes from brandLogo.logoPng - sits at the left; the company text starts after it)
+  let tx = M, logoBottom = y
+  if (logo?.bytes) {
+    try {
+      const img = await doc.embedPng(logo.bytes)
+      const lh = 52, lw = lh * (logo.width / logo.height)
+      page.drawImage(img, { x: M, y: y - lh, width: lw, height: lh })
+      tx = M + lw + 10; logoBottom = y - lh - 4
+    } catch { /* a logo that will not embed must never stop the invoice */ }
+  }
+  text(seller.legalName || inv.company || '', tx, y - 14, { size: 15, f: bold, color: blue })
   let ly = y - 28
   const sellerAddr = [seller.address, seller.city, seller.state, seller.pincode].filter(Boolean).join(', ')
-  for (const l of wrap(sellerAddr, 290, 9)) { text(l, M, ly, { color: grey }); ly -= 11 }
-  if (seller.gstin) { text(`GSTIN: ${seller.gstin}`, M, ly, { f: bold }); ly -= 11 }
-  if (seller.companyId) { text(`CIN: ${seller.companyId}`, M, ly, { color: grey }); ly -= 11 }
-  if (seller.phone || seller.email) { text([seller.phone, seller.email].filter(Boolean).join('  |  '), M, ly, { color: grey }); ly -= 11 }
+  for (const l of wrap(sellerAddr, 290 - (tx - M), 9)) { text(l, tx, ly, { color: grey }); ly -= 11 }
+  if (seller.gstin) { text(`GSTIN: ${seller.gstin}`, tx, ly, { f: bold }); ly -= 11 }
+  if (seller.companyId) { text(`CIN: ${seller.companyId}`, tx, ly, { color: grey }); ly -= 11 }
+  if (seller.phone || seller.email) { text([seller.phone, seller.email].filter(Boolean).join('  |  '), tx, ly, { color: grey }); ly -= 11 }
+  ly = Math.min(ly, logoBottom)
   text(typeLabel.toUpperCase(), A4[0] - M, y - 14, { size: 17, f: bold, color: blue, align: 'right' })
   let ry = y - 30
   for (const [k, v] of [['Invoice #', inv.invoiceNumber], ['Date', inv.invoiceDate], inv.poNumber ? ['P.O. #', inv.poNumber] : null, ['Terms', inv.terms], ['Due date', inv.dueDate]].filter(Boolean)) {

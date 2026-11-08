@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { logoSrc } from '../../lib/brandLogo.js'
 import { useNavigate, Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import ServicesApp from '../../apps/services/ServicesApp.jsx'
@@ -106,7 +107,7 @@ export default function Layout() {
         {/* Top bar */}
         <div className="bg-shell text-white px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {brand.logoDataUrl && <img src={brand.logoDataUrl} alt="" className="h-9 w-9 rounded-lg bg-white object-contain p-0.5" />}
+            <img src={logoSrc(brand.logoDataUrl)} alt="" className="h-9 w-9 rounded-lg bg-white object-contain p-0.5" />
             <div>
               <p className="font-bold text-base leading-tight tracking-tight">{brand.companyShort || brand.productName}</p>
               <p className="text-xs text-slate-400">{userProfile?.name || user.email}</p>

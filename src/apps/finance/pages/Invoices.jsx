@@ -33,6 +33,7 @@ import { useFinanceData, invalidateFinanceCache } from '../hooks/useFinanceData.
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { assertNotLocked, getBooksLockDate } from '../utils/voucherService.js'
 import { openBillMap, payStatus } from '../utils/outstanding.js'
+import { printLogoHtml, logoPng } from '../../../lib/brandLogo.js'
 const today = todayStr   // local date (toISOString would be a day behind in India early morning)
 const getFY = () => { const d = new Date(); const y = d.getFullYear(); const m = d.getMonth() + 1; const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s+1).slice(2)}` }
 const newItem = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: '', gstRate: 18, stockItemId: '', sku: '' })
@@ -95,12 +96,15 @@ function buildPrintHtml({ inv, items, seller, gstLines, subTotal, roundOff, tota
   .words{margin-top:10px;font-size:12px;font-style:italic;border:1px solid #ddd;padding:8px;border-radius:4px;background:#f9fafb}
   @media print{body{padding:8px}}</style></head><body>
   <div class="hdr">
+    <div style="display:flex;gap:12px;align-items:flex-start">
+    ${printLogoHtml(seller.logoDataUrl, { height: 60, alt: seller.legalName || inv.company })}
     <div>
       <div style="font-size:18px;font-weight:bold;color:#1a56db">${seller.legalName || inv.company}</div>
       ${seller.companyId ? `<div style="font-size:11px;color:#555">CIN: ${seller.companyId}</div>` : ''}
       <div style="font-size:12px;color:#555;margin-top:2px">${sellerAddr}</div>
       ${seller.gstin ? `<div style="font-size:12px;margin-top:2px"><b>GSTIN:</b> ${seller.gstin}</div>` : ''}
       ${seller.phone ? `<div style="font-size:12px">${seller.phone} · ${seller.email || ''}</div>` : ''}
+    </div>
     </div>
     <div style="text-align:right">
       <div style="font-size:20px;font-weight:bold;color:#1a56db;text-transform:uppercase">${typeLbl}</div>
@@ -446,7 +450,8 @@ export default function Invoices() {
       const t = fcInv ? { subTotal: inv.fx.subTotal, gstLines: inv.fx.gstLines || [], total: inv.fx.total, roundOff: 0 }
         : stored ? { subTotal: Number(inv.subTotal) || 0, gstLines: inv.gstLines, total: Number(inv.total) || 0, roundOff: Number(inv.roundOff) || 0 }
         : computeTotals(inv.items || [], inv.posStateCode, inv.sellerStateCode, inv.applyGst !== false)
-      const bytes = await buildInvoicePdf({ inv, items: inv.items || [], seller, gstLines: t.gstLines, subTotal: t.subTotal, roundOff: t.roundOff, total: t.total,
+      const logo = await logoPng(seller.logoDataUrl)
+      const bytes = await buildInvoicePdf({ logo, inv, items: inv.items || [], seller, gstLines: t.gstLines, subTotal: t.subTotal, roundOff: t.roundOff, total: t.total,
         typeLabel: INVOICE_TYPES.find(x => x.code === inv.invoiceType)?.label || 'Invoice', totalInWords: fcInv ? `${inv.fx.currency} ${t.total.toFixed(2)}` : amountInWords(t.total), symbol: fcInv ? inv.fx.currency : 'Rs.' })
       downloadPdf(bytes, `${inv.invoiceNumber || 'invoice'}.pdf`)
     } catch (e) { alert('Could not create the PDF: ' + e.message) }
