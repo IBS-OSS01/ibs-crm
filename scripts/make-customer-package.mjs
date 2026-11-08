@@ -78,8 +78,8 @@ const env = (import.meta.env) || {}
 
 export const BRAND = {
   productName: env.VITE_BRAND_PRODUCT || 'India Business Suite',
-  companyName: env.VITE_BRAND_COMPANY || '',
-  companyShort: env.VITE_BRAND_SHORT || '',
+  companyName: env.VITE_BRAND_COMPANY || env.VITE_COMPANY_NAME || '',
+  companyShort: env.VITE_BRAND_SHORT || env.VITE_COMPANY_NAME || '',
   city: env.VITE_BRAND_CITY || '',
   supportEmail: env.VITE_BRAND_EMAIL || '',
   noReplyEmail: env.VITE_BRAND_NOREPLY || '',

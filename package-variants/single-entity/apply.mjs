@@ -65,90 +65,24 @@ export function applySingleEntity({ out, name, withoutSaleseng = false }) {
   }
 
   // ── One company: names, pickers, reports ───────────────────────────────────
-  const only = "const COMPANIES = ['UIPL']"
-  for (const f of ['src/apps/admin/pages/UserManagement.jsx', 'src/apps/admin/pages/Permissions.jsx', 'src/apps/crm/pages/Sites.jsx', 'src/apps/crm/pages/NewOrder.jsx']) {
-    patch(f, [["const COMPANIES = ['UIPL', 'Wayzim']", only]])
-  }
-  const labels = `const COMPANY_LABELS = { UIPL: '${N}', Wayzim: '${N}' }`
-  for (const f of ['src/apps/crm/pages/Pipeline.jsx', 'src/apps/crm/pages/Customers.jsx']) {
-    patch(f, [["const COMPANIES = ['UIPL', 'Wayzim']", only], ["const COMPANY_LABELS = { UIPL: 'UIPL', Wayzim: 'Wayzim Technology Co Ltd' }", labels]])
-  }
-  patch('src/apps/finance/pages/CompanySettings.jsx', [["const COMPANY_LABELS = { UIPL: BRAND.companyShort, Wayzim: 'Wayzim Technology Co Ltd' }", labels]])
-
-  // raw keys rendered on screen
-  const shown = `{c === 'UIPL' ? '${N}' : c}`
-  patch('src/apps/admin/pages/UserManagement.jsx', [
-    ['                    {c}\n                  </button>', `                    ${shown}\n                  </button>`],
-    ["bg-blue-100 text-blue-700'}`}>{c}</span>", `bg-blue-100 text-blue-700'}\`}>${shown}</span>`],
-  ])
-  patch('src/apps/admin/pages/Permissions.jsx', [
-    ['title={`Toggle ${c} access`}', "title={`Toggle ${c === 'UIPL' ? '" + N + "' : c} access`}"],
-    ['                            {c}\n                          </button>', `                            ${shown}\n                          </button>`],
-  ])
-  patch('src/apps/crm/pages/Sites.jsx', [['<option key={c} value={c}>{c}</option>', `<option key={c} value={c}>${shown}</option>`]])
-  patch('src/apps/crm/pages/NewOrder.jsx', [['<option key={c} value={c}>{c}</option>', `<option key={c} value={c}>${shown}</option>`]])
-  patch('src/apps/finance/pages/BankAccounts.jsx', [
-    ['<option key={c} value={c}>{c}</option>', `<option key={c} value={c}>${shown}</option>`],
-    ['per books — {co}</p>', `per books — {co === 'UIPL' ? '${N}' : co}</p>`],
-  ])
-  patch('src/apps/finance/pages/Parties.jsx', [['<option key={c}>{c}</option>', `<option key={c} value={c}>${shown}</option>`]])
-  patch('src/apps/finance/pages/JournalEntries.jsx', [['<option>UIPL</option>', `<option value="UIPL">${N}</option>`]])
-  patch('src/apps/projects/pages/AllPlansPage.jsx', [
-    ['          <option value="UIPL">UIPL</option>\n          <option value="Wayzim">Wayzim</option>\n', `          <option value="UIPL">${N}</option>\n`],
-  ])
-  patch('src/apps/hr/pages/Employees.jsx', [
-    ['<option value="UIPL">UIPL</option><option value="Wayzim">Wayzim (employed by UIPL)</option><option value="Both">Both</option>', `<option value="UIPL">${N}</option>`],
-    ["Salary, PF and ESIC are always UIPL's — it is the employer.", `Salary, PF and ESIC are always ${N}'s — it is the employer.`],
-  ])
-  patch('src/apps/finance/components/FinanceUI.jsx', [['title="Wayzim only sells — UIPL handles this on its behalf">UIPL</span>', `>${N}</span>`]])
-  patch('src/apps/finance/pages/DayBook.jsx', [['No company on this record — assumed UIPL', 'No company on this record — assumed the default company']])
-  patch('src/apps/finance/pages/GeneralLedger.jsx', [['no company field — defaulted to UIPL', 'no company field — defaulted to the default company']])
+  // The app itself now does this from ONE build-time variable, VITE_COMPANY_NAME (src/lib/companyNames.js): every screen, report, slide
+  // and print shows that name instead of the internal keys UIPL / Wayzim, and the second entity is hidden from pickers and reports.
+  // So the old per-file text patches are gone; this step only makes sure the variable is set and handles what is not text-driven.
   patch('src/apps/finance/utils/ledger.js', [
     ['Business EOR Purchase Services (Wayzim recharge)', 'Business EOR Purchase Services (recharge)'],
     ['Service Fee to UIPL (inter-company)', 'Service Fee (inter-company)'],
   ])
   // new users asked for through the "request a user" form start in the one company
   patch('src/components/common/RequestUserModal.jsx', [["const DEFAULT_COMPANY = 'Wayzim'", "const DEFAULT_COMPANY = 'UIPL'"]])
-
-  // CRM
-  patch('src/apps/crm/pages/CRMDashboard.jsx', [
-    ['label: BRAND.companyShort, subtitle: BRAND.companyName,', `label: '${N}', subtitle: '${N}',`],
-    ["label: 'Wayzim Technology Co Ltd', subtitle: 'Wayzim Technology Co Ltd',", `label: '${N}', subtitle: '${N}',`],
-    ["const availableCompanies = isSalesAssistant ? ['Wayzim'] : ['UIPL', 'Wayzim']", "const availableCompanies = ['UIPL']"],
-  ])
-  patch('src/apps/crm/pages/Targets.jsx', [
-    ["label: 'UIPL',                   cls:", `label: '${N}', cls:`],
-    ["label: 'Wayzim Technology Co Ltd', cls:", `label: '${N}', cls:`],
-    ["    ? ['UIPL', 'Wayzim']\n    : userCos.filter(c => ['UIPL', 'Wayzim'].includes(c))", "    ? ['UIPL']\n    : userCos.filter(c => ['UIPL'].includes(c))"],
-  ])
-  patch('src/apps/crm/pages/Pipeline.jsx', [
-    ['UIPL won opportunities auto-create a Finance project. Wayzim won opportunities promote the site only.', 'Won opportunities auto-create a Finance project.'],
-  ])
-  patch('src/apps/crm/pages/Pipeline.jsx', [
-    ['            Wayzim (view only)\n', `            ${N} (view only)\n`],
-    ["{['all', 'UIPL', 'Wayzim'].map(co => (", "{['all', 'UIPL'].map(co => ("],
-  ])
-  patch('src/apps/crm/components/PipelineImportModal.jsx', [
-    ["label: 'Company (UIPL/Wayzim)'", "label: 'Company'"],
-    ["label: 'Entity (UIPL/Wayzim)'", "label: 'Entity'", 2],
-  ])
-  patch('src/apps/crm/components/MeetingNotesModal.jsx', [
-    ['UIPL / Our Team', `${N} / Our Team`],
-    ['placeholder="Sandeep, Rutvi"', 'placeholder="e.g. Rahul, Priya"'],
-  ])
-
-  // Bi-weekly report: one report (the second entity's card, its download and its slide map are removed)
-  const BW = 'src/apps/crm/pages/BiWeeklyReport.jsx'
-  patch(BW, [
-    ["companyLabel:   'Wayzim Technology Co Ltd',", `companyLabel:   '${N}',`],
-    ['<h3 className="text-base font-bold text-blue-800">UIPL Report</h3>', `<h3 className="text-base font-bold text-blue-800">${N} Report</h3>`],
-    ['Only UIPL opportunities · Values in Indian Rupees', 'Values in Indian Rupees'],
-    ['No active UIPL opportunities', 'No active opportunities'],
-    ["{ label: 'UIPL Report', slides: uiplSlides", `{ label: '${N} Report', slides: uiplSlides`],
-    ["          { label: 'Wayzim Report', slides: wayzimSlides, weekNum, smSlides: wayzimSMSlides, cls: 'border-purple-200', hcls: 'text-purple-700' },\n", ''],
-    ['<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">\n\n        {/* UIPL Report */}', '<div className="grid grid-cols-1 gap-4">\n\n        {/* Company report */}'],
-  ])
-  cut(BW, '        {/* Wayzim Report */}', '      </div>\n\n      {/* Combined preview table */')
+  patch('src/apps/crm/components/MeetingNotesModal.jsx', [['placeholder="Sandeep, Rutvi"', 'placeholder="e.g. Rahul, Priya"']])
+  // the package's .env.production.example carries the name; the person building copies it into .env.production
+  const ex = P('.env.production.example')
+  if (fs.existsSync(ex)) {
+    const t = fs.readFileSync(ex, 'utf8')
+    if (!/^VITE_COMPANY_NAME=/m.test(t)) {
+      fs.writeFileSync(ex, t.replace(/\s*$/, '\n') + `\n# The company name shown everywhere instead of UIPL / Wayzim (one place); it also hides the second entity.\nVITE_COMPANY_NAME=${name}\n`)
+    }
+  }
 
   // the second entity must be gone from everything a person can read
   const left = []
