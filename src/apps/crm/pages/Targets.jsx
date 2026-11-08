@@ -16,7 +16,7 @@ import {
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { useUsers } from '../../../lib/useUsers'
-import { companyLabel } from '../../../lib/companyNames'
+import { companyLabel, visibleCompanies } from '../../../lib/companyNames'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const fmtINR = (n) =>
@@ -106,8 +106,8 @@ export default function Targets() {
 
   // Companies this user can see
   const availableCos = isManager
-    ? ['UIPL', 'Wayzim']
-    : userCos.filter(c => ['UIPL', 'Wayzim'].includes(c))
+    ? visibleCompanies(['UIPL', 'Wayzim'])
+    : userCos.filter(c => visibleCompanies(['UIPL', 'Wayzim']).includes(c))
 
   const [co, setCo]         = useState(availableCos[0] || 'UIPL')
   const [fy, setFy]         = useState(currentFY())
