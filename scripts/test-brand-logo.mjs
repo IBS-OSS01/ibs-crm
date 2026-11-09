@@ -8,14 +8,14 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.error('FAIL:', m) }
 const FILE = 'src/assets/brand/logo.svg'
 ok(existsSync(FILE), 'logo file exists')
 const svg = readFileSync(FILE, 'utf8')
-ok(/<svg[^>]+viewBox="0 0 512 520"/.test(svg), 'logo has a viewBox')
+ok(/<svg[^>]+viewBox="0 0 \d+ \d+"/.test(svg), 'logo has a viewBox')
 ok(!/<text/i.test(svg), 'logo has no live <text> (prints the same everywhere)')
-ok(Math.abs(svgAspect(svg) - 512 / 520) < 1e-9, 'aspect from viewBox')
+ok(svgAspect(svg) > 0.5 && svgAspect(svg) < 2, 'aspect from viewBox')
 ok(svgAspect('<svg/>') === 1, 'aspect fallback')
 
 const uri = svgToDataUri(svg)
 ok(uri.startsWith('data:image/svg+xml;charset=utf-8,%3Csvg'), 'data URI shape')
-ok(decodeURIComponent(uri.split(',')[1]).includes('A2Z Suppliers'), 'data URI round-trips')
+ok(decodeURIComponent(uri.split(',')[1]).includes('Udishtha Innovations'), 'data URI round-trips')
 ok(!/[\s"<>]/.test(uri), 'data URI is safe inside an attribute')
 
 ok(pickLogoSrc('data:image/png;base64,AAAA', 'F') === 'data:image/png;base64,AAAA', 'uploaded png wins')

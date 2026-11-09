@@ -10,7 +10,7 @@ function ProtectedRoute() {
   const { user, loading } = useAuth()
   if (loading) return (
     <div style={{
-      minHeight:'100vh',
+      minHeight:'100dvh',
       background:'linear-gradient(160deg,#0a0f1e 0%,#0f172a 50%,#0d1a3a 100%)',
       display:'flex', alignItems:'center', justifyContent:'center',
       flexDirection:'column', gap:'28px',

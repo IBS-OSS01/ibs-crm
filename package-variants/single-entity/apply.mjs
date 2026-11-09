@@ -8,6 +8,7 @@
 // Every patch is exact and fails loudly when the source moved, so a stale script can never ship a half-converted package.
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export function applySingleEntity({ out, name, withoutSaleseng = false }) {
   if (!name) throw new Error('applySingleEntity needs the company name (--entity-name "...")')
@@ -82,6 +83,14 @@ export function applySingleEntity({ out, name, withoutSaleseng = false }) {
     if (!/^VITE_COMPANY_NAME=/m.test(t)) {
       fs.writeFileSync(ex, t.replace(/\s*$/, '\n') + `\n# The company name shown everywhere instead of UIPL / Wayzim (one place); it also hides the second entity.\nVITE_COMPANY_NAME=${name}\n`)
     }
+  }
+
+  // The repo's own logo is Udishtha's. An A2Z / AtoZ package carries the A2Z shield instead (brand-assets/a2z-logo-mark.svg).
+  if (/a\s*(2|to)\s*z/i.test(name)) {
+    const here = path.dirname(fileURLToPath(import.meta.url))
+    const src = path.join(here, '..', '..', 'brand-assets', 'a2z-logo-mark.svg')
+    if (!fs.existsSync(src)) throw new Error('brand-assets/a2z-logo-mark.svg is missing - cannot brand the A2Z package.')
+    fs.copyFileSync(src, P('src', 'assets', 'brand', 'logo.svg'))
   }
 
   // the second entity must be gone from everything a person can read

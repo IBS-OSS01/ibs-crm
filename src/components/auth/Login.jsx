@@ -59,7 +59,7 @@ export default function Login() {
 
   return (
     <div style={{
-      minHeight: '100vh',
+      minHeight: '100dvh',
       background: 'linear-gradient(160deg, #0a0f1e 0%, #0f172a 50%, #0d1a3a 100%)',
       display: 'flex',
       flexDirection: 'column',
