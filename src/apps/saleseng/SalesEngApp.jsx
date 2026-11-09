@@ -31,7 +31,7 @@ export default function SalesEngApp() {
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-auto">
+      <div className="app-main flex-1 overflow-auto">
         <Routes>
           <Route path="/"             element={<SalesEngineering />} />
           <Route path="/my-tasks"     element={<ModuleMyTasks />} />

@@ -117,7 +117,7 @@ export default function ServicesApp() {
         <div className="md:hidden fixed inset-0 z-10 bg-black/20" onClick={() => setMobileNavOpen(false)} />
       )}
 
-      <main className="flex-1 overflow-auto pt-12 md:pt-0">
+      <main className="app-main flex-1 overflow-auto pt-12 md:pt-0">
         <Routes>
           <Route path="/"            element={<ServicesDashboard />} />
           <Route path="/stock-levels" element={<StockLevels />} />

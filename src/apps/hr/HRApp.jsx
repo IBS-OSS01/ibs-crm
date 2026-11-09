@@ -53,7 +53,7 @@ export default function HRApp() {
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-auto">
+      <div className="app-main flex-1 overflow-auto">
         <Routes>
           <Route path="/"             element={<HRDashboard />} />
           <Route path="/employees"        element={<Employees />} />

@@ -17,7 +17,7 @@ export default function AdminApp() {
   ]
 
   return (
-    <div className="h-full overflow-auto bg-slate-50">
+    <div className="app-main h-full overflow-auto bg-slate-50">
       <div className="flex gap-2 px-6 pt-3 bg-white border-b border-slate-200">
         {tabs.map(t => (
           <button

@@ -42,7 +42,7 @@ export default function ProjectsApp() {
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-auto">
+      <div className="app-main flex-1 overflow-auto">
         <Routes>
           <Route path="/"                element={<ProjectsDashboard />} />
           <Route path="/active"          element={<ActiveProjects />} />

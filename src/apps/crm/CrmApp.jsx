@@ -135,7 +135,7 @@ export default function CRMApp() {
       </div>
 
       {/* ── Main Content ── */}
-      <div className="flex-1 overflow-auto bg-slate-50">
+      <div className="app-main flex-1 overflow-auto bg-slate-50">
         <Routes>
           <Route path="/"                  element={<CRMDashboard />} />
           <Route path="/pipeline"          element={<Pipeline />} />

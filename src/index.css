@@ -15,7 +15,7 @@ html, body, #root {
 
 /* Installed on a phone (home-screen app): keep every screen inside the visible area - clear of the status bar / notch,
    the rounded corners and the home-indicator - and never let the page scroll sideways. */
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: #0f172a; }  /* the strip behind the phone status bar matches the dark app header */
 body {
   overflow-x: hidden;
   padding-top: env(safe-area-inset-top);
@@ -64,4 +64,17 @@ body {
   }
   /* Deep-space shell gradient for sidebars / top bars */
   .bg-shell { background-image: linear-gradient(160deg, #0f172a 0%, #131637 55%, #1e1b4b 100%); }
+}
+
+/* Phone fit: a screen may never be wider than the phone. Anything wider (a table, a long row, a chart) scrolls inside its own box
+   instead of pushing the whole page sideways (which showed up as content cut off on the left/right edges). */
+.app-main { min-width: 0; max-width: 100%; }
+@media (max-width: 767px) {
+  .app-main { overflow-x: hidden; }
+  .app-main .grid > *, .app-main .flex-1 { min-width: 0; }
+  .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .app-main pre { max-width: 100%; overflow-x: auto; }
+  .app-main input, .app-main select, .app-main textarea { max-width: 100%; }
+  /* iOS zooms the page when a field under 16px is tapped, which leaves the screen shifted sideways */
+  input, select, textarea { font-size: max(16px, 1em); }
 }
