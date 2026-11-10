@@ -5,6 +5,7 @@ import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from '../../..
 import { auth, db, firebaseConfig } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { ensureDefaultRoles } from '../defaultRoles'
+import { syncEmployeeOrg } from '../../hr/utils/syncOrg.js'
 import { visibleCompanies, companyLabel } from '../../../lib/companyNames'
 
 // These map 1:1 to the module tiles in Layout.jsx
@@ -144,6 +145,7 @@ export default function UserManagement() {
           organisation: form.organisation || 'UIPL',
           updatedAt: new Date().toISOString(),
         })
+        try { await syncEmployeeOrg({ id: editing, email: newEmail, organisation: form.organisation }) } catch (e) { console.error(e) }      // contractor = outside HR on the employee record too
         setUsers(prev => prev.map(u => u.id === editing ? { ...u, name: form.name, ...(emailChanged ? { email: newEmail, loginEmail: before.loginEmail || before.email || '' } : {}), role: form.role, departments, moduleRights: form.moduleRights, companies: form.companies, organisation: form.organisation || 'UIPL' } : u))
         setSuccess(emailChanged ? `User updated. Contact email is now ${newEmail}. Their LOGIN is still ${before.loginEmail || before.email} — to change the login itself, edit it in Firebase Console → Authentication → Users (free).` : 'User updated.')
       } else {

@@ -4,6 +4,8 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { invalidatePeopleCache } from '../../../lib/usePeople'
 import { useNavigate } from 'react-router-dom'
+import { isUipl } from '../utils/org.js'
+import { syncEmployeeOrg } from '../utils/syncOrg.js'
 import { SINGLE_COMPANY, companyLabel } from '../../../lib/companyNames'
 
 const DEPARTMENTS = ['Sales', 'Delivery', 'Warehouse', 'Admin', 'Accounts', 'Management', 'Other']
@@ -40,14 +42,16 @@ export default function Employees() {
         getDocs(collection(db, 'users')),
         getDocs(collection(db, 'hr_locations')).catch(() => null),
       ])
-      const us = []; userSnap.forEach(d => us.push({ id: d.id, name: d.data().name || d.data().email || d.id, email: d.data().email || '' }))
+      const us = []; const contractors = []; userSnap.forEach(d => { const x = d.data(); if (!isUipl(x)) { contractors.push({ id: d.id, email: x.email, organisation: x.organisation }); return } us.push({ id: d.id, name: x.name || x.email || d.id, email: x.email || '' }) })
+      for (const c of contractors) { try { await syncEmployeeOrg(c) } catch { /* ignore */ } }      // contractors who are app users are outside HR
       setAppUsers(us.sort((a, b) => a.name.localeCompare(b.name)))
       const ls = []; if (locSnap) locSnap.forEach(d => ls.push({ id: d.id, name: d.data().name || d.id }))
       setLocations(ls.sort((a, b) => a.name.localeCompare(b.name)))
       const data = []
       empSnap.forEach(d => data.push({ id: d.id, ...d.data() }))
+      const outside = new Set(contractors.flatMap(c => [c.id, (c.email || '').toLowerCase()]).filter(Boolean))
       data.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-      setEmployees(data)
+      setEmployees(data.filter(e => isUipl(e) && !outside.has(e.userId) && !outside.has((e.email || '').toLowerCase())))
       const emails = new Set()
       userSnap.forEach(d => { const e = (d.data().email || '').toLowerCase(); if (e) emails.add(e) })
       setUserEmailSet(emails)
