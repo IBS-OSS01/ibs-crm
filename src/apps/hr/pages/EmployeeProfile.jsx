@@ -95,13 +95,14 @@ export function validateProfile(f) {
 
 const GENDERS = ['Male', 'Female', 'Other']
 const MARITAL = ['Single', 'Married', 'Divorced', 'Widowed']
+const ORGS = ['UIPL', 'Wayzim']      // anyone not employed by UIPL is outside HR compliance (privacy notice, two-step sign-in)
 const EMP_TYPES = ['Permanent', 'Contract', 'Consultant', 'Intern', 'Trainee']
 const RELATIONS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other']
 const ACCOUNT_TYPES = ['Savings', 'Current', 'Salary']
 const NEW_KEYS = ['gender', 'maritalStatus', 'marriageDate', 'fatherName', 'nationality', 'personalEmail', 'emergencyName', 'emergencyRelation', 'emergencyPhone',
   'permanentAddress', 'permanentCity', 'permanentState', 'permanentPin', 'presentAddress', 'presentCity', 'presentState', 'presentPin',
   'spouseName', 'childrenNote', 'confirmationDate', 'probationMonths', 'noticePeriodDays', 'employmentType', 'referredBy', 'previousEmployer', 'totalExperienceYears',
-  'uan', 'pfJoinDate', 'bankAccountType', 'nameAsPerPan', 'nameAsPerAadhaar']
+  'uan', 'pfJoinDate', 'bankAccountType', 'nameAsPerPan', 'nameAsPerAadhaar', 'organisation']
 
 export default function EmployeeProfile() {
   const { id } = useParams()
@@ -278,6 +279,7 @@ export default function EmployeeProfile() {
               <Field c={ctx} label="Probation (months)" value={emp.probationMonths} editKey="probationMonths" type="number" />
               <Field c={ctx} label="Notice Period (days)" value={emp.noticePeriodDays} editKey="noticePeriodDays" type="number" />
               <Field c={ctx} label="Employment Type" value={emp.employmentType} editKey="employmentType" options={EMP_TYPES} />
+              <Field c={ctx} label="Employed by (organisation)" value={emp.organisation || 'UIPL'} editKey="organisation" options={ORGS} />
               <Field c={ctx} label="Referred By" value={emp.referredBy} editKey="referredBy" />
               <Field c={ctx} label="Previous Employer" value={emp.previousEmployer} editKey="previousEmployer" />
               <Field c={ctx} label="Total Experience (years)" value={emp.totalExperienceYears} editKey="totalExperienceYears" type="number" />

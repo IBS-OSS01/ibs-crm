@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './context/AuthContext.jsx'
 import Login from './components/auth/Login.jsx'
 import Layout from './components/layout/Layout.jsx'
+import SecurityGate from './security/SecurityGate.jsx'
 import IBSLogo from './components/common/IBSLogo.jsx'
 import PublicTaskView from './pages/PublicTaskView.jsx'
 
@@ -26,7 +27,7 @@ function ProtectedRoute() {
     </div>
   )
   if (!user) return <Navigate to="/login" replace />
-  return <Layout />
+  return <SecurityGate><Layout /></SecurityGate>
 }
 
 function App() {

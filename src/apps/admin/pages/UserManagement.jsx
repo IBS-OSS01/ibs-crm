@@ -33,7 +33,7 @@ function getSecondaryAuth() {
   return getAuth(app)
 }
 
-const emptyForm = { name: '', email: '', password: '', role: 'user', departments: [], companies: ['UIPL'], moduleRights: { ...DEFAULT_MODULE_RIGHTS } }
+const emptyForm = { name: '', email: '', password: '', role: 'user', departments: [], companies: ['UIPL'], organisation: 'UIPL', moduleRights: { ...DEFAULT_MODULE_RIGHTS } }
 
 export default function UserManagement() {
   const { user, userProfile } = useAuth()
@@ -87,7 +87,7 @@ export default function UserManagement() {
     const moduleRights = Object.fromEntries(
       MODULES.map(m => [m, existingRights[m] || ((u.departments || []).includes(m) ? 'edit' : 'none')])
     )
-    setForm({ name: u.name || '', email: u.email || '', password: '', role: u.role || 'user', departments: u.departments || [], companies: u.companies || ['UIPL'], moduleRights })
+    setForm({ name: u.name || '', email: u.email || '', password: '', role: u.role || 'user', departments: u.departments || [], companies: u.companies || ['UIPL'], organisation: u.organisation || 'UIPL', moduleRights })
     setShowForm(true)
     setSuccess('')
   }
@@ -141,9 +141,10 @@ export default function UserManagement() {
           departments,
           moduleRights: form.moduleRights,
           companies: form.companies,
+          organisation: form.organisation || 'UIPL',
           updatedAt: new Date().toISOString(),
         })
-        setUsers(prev => prev.map(u => u.id === editing ? { ...u, name: form.name, ...(emailChanged ? { email: newEmail, loginEmail: before.loginEmail || before.email || '' } : {}), role: form.role, departments, moduleRights: form.moduleRights, companies: form.companies } : u))
+        setUsers(prev => prev.map(u => u.id === editing ? { ...u, name: form.name, ...(emailChanged ? { email: newEmail, loginEmail: before.loginEmail || before.email || '' } : {}), role: form.role, departments, moduleRights: form.moduleRights, companies: form.companies, organisation: form.organisation || 'UIPL' } : u))
         setSuccess(emailChanged ? `User updated. Contact email is now ${newEmail}. Their LOGIN is still ${before.loginEmail || before.email} — to change the login itself, edit it in Firebase Console → Authentication → Users (free).` : 'User updated.')
       } else {
         const secondaryAuth = getSecondaryAuth()
@@ -158,6 +159,7 @@ export default function UserManagement() {
           departments,
           moduleRights: form.moduleRights,
           companies: form.companies,
+          organisation: form.organisation || 'UIPL',
           active: true,
           createdAt: new Date().toISOString(),
         }
@@ -337,6 +339,13 @@ export default function UserManagement() {
                 ))}
               </div>
               <p className="text-xs text-slate-400 mt-1">Controls which company's CRM data this user can see and create. Assign both for cross-company staff.</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Employed by</label>
+              <select value={form.organisation || 'UIPL'} onChange={e => setForm(f => ({ ...f, organisation: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                {COMPANIES.map(c => <option key={c} value={c}>{companyLabel(c)}{c !== 'UIPL' ? ' (contractor)' : ''}</option>)}
+              </select>
+              <p className="text-xs text-slate-400 mt-1">Anyone not employed by UIPL is left out of HR compliance: no privacy-notice prompt and no two-step sign-in.</p>
             </div>
             <div className="col-span-2 flex gap-3">
               <button type="submit" disabled={saving}

@@ -17,6 +17,7 @@ import { verifyIdToken } from './auth.js'
 import { allowed } from './rules.js'
 import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
 import { punch } from './punch.js'
+import { applyMfa, handleMfa } from './mfa.js'
 import { REVEALABLE, isHr, isScoped, visibleEmployees, scopeOf, stripEmployee, canWriteRow, auditStmts, logAudit, isSensitiveRead } from './hrprivacy.js'
 
 const MAX_OPS = 30
@@ -33,7 +34,7 @@ function corsHeaders(req, env) {
   const origin = req.headers.get('Origin') || ''
   const list = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
   const allow = list.includes('*') ? '*' : list.includes(origin) ? origin : (list[0] || '')
-  return { 'Access-Control-Allow-Origin': allow, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Dev-Uid', 'Access-Control-Max-Age': '86400' }
+  return { 'Access-Control-Allow-Origin': allow, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Dev-Uid, X-Dev-Email, X-MFA', 'Access-Control-Max-Age': '86400' }
 }
 const reply = (req, env, body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...corsHeaders(req, env) } })
 
@@ -46,7 +47,7 @@ async function whoIs(req, env) {
   const ctx = { uid, email, provisioned: false, role: null }
   if (uid) {
     const row = await env.DB.prepare("SELECT data FROM docs WHERE col = 'users' AND id = ?").bind(uid).first()
-    if (row) { ctx.provisioned = true; try { ctx.role = JSON.parse(row.data).role || null } catch { /* no role */ } }
+    if (row) { ctx.provisioned = true; try { const u = JSON.parse(row.data); ctx.role = u.role || null; ctx.org = u.organisation || 'UIPL' } catch { /* no role */ } }
   }
   return ctx
 }
@@ -224,6 +225,10 @@ export default {
       need(req.method === 'POST', 405, 'method-not-allowed', 'POST only')
       const body = await req.json().catch(() => ({}))
       const ctx = await whoIs(req, env)
+      await applyMfa(req, env, ctx)
+      if (url.pathname.startsWith('/v1/mfa/')) return reply(req, env, await handleMfa(url.pathname.slice(8), body, ctx, env, req, HttpError))
+      // second step still owed: the app may only read the caller's own profile (so it can show the code screen) until it is done
+      if (ctx.mfaPending && !(url.pathname === '/v1/get' && body.col === 'users' && body.id === ctx.uid)) throw new HttpError(401, 'mfa-required', 'Enter your sign-in code')
       switch (url.pathname) {
         case '/v1/list': return reply(req, env, await list(body, ctx, env))
         case '/v1/get': return reply(req, env, await getOne(body, ctx, env))

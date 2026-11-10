@@ -12,7 +12,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import { doc, getDoc } from '../lib/cachedFirestore'
+import { doc, getDoc, callWorker } from '../lib/cachedFirestore'
 import { auth, db } from '../lib/firebase-config'
 import { hasPermission, canView, canEdit, MODULES, RIGHTS } from './permissions'
 import { prefetchUsers } from '../lib/useUsers'
@@ -87,6 +87,7 @@ export function AuthProvider({ children }) {
 
   // ── Logout ───────────────────────────────────────────────────────────────────
   const logout = async () => {
+    try { await callWorker('/v1/mfa/end', {}) } catch { /* best effort: the pass also expires by itself */ }
     await auth.signOut()
     setUser(null)
     setUserProfile(null)

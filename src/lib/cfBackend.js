@@ -19,6 +19,7 @@
 //   • a write that is certain to be harmless when repeated is sent again automatically after a network failure, so a dropped
 //     connection never leaves a half-saved or duplicated record.
 import { auth } from './firebase-config'
+import { getPass, clearPass } from './mfaPass.js'
 import { API_URL } from './apiConfig.js'
 import { runQuery, autoId, hasMarker } from './queryEval.js'
 import { idbGet, idbPut, idbClear } from './idbStore.js'
@@ -38,7 +39,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 async function api(path, body, { retry = true } = {}) {
   let token = null
   try { await (auth.authStateReady ? auth.authStateReady() : Promise.resolve()); token = auth.currentUser ? await auth.currentUser.getIdToken() : null } catch { /* signed out */ }
-  const send = () => fetch(API_URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) })
+  const send = () => fetch(API_URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(getPass() ? { 'X-MFA': getPass() } : {}) }, body: JSON.stringify(body) })
   // reads are repeated (up to 3 tries) on a network failure or a temporary server error (5xx); writes never are
   let res, json
   for (let attempt = 0; ; attempt++) {
@@ -52,6 +53,7 @@ async function api(path, body, { retry = true } = {}) {
     await sleep(600 * (attempt + 1))
   }
   if (!json) throw fbError('internal', 'The server sent an unreadable answer')
+  if (res.status === 401 && json?.error?.code === 'mfa-required') { try { window.dispatchEvent(new Event('ibs-mfa-required')) } catch { /* no window */ } }
   if (!res.ok) throw fbError(json?.error?.code || 'internal', json?.error?.message || `Request failed (${res.status})`)
   return json
 }
@@ -66,7 +68,7 @@ let ownerUid = null
 
 auth.onAuthStateChanged(u => {
   const uid = u?.uid || null
-  if (uid !== ownerUid) { mem.clear(); inflight.clear(); if (ownerUid) idbClear() }
+  if (uid !== ownerUid) { if (!uid) clearPass(); mem.clear(); inflight.clear(); if (ownerUid) idbClear() }
   ownerUid = uid
 })
 

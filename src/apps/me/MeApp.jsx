@@ -62,7 +62,7 @@ function MeLinked({ emp, manager, user }) {
   const [tab, setTab] = useState('overview')
   const c = useConsent(emp.id)
   if (c.accepted === undefined) return <div className="p-6 text-slate-400">Loading…</div>
-  if (c.accepted === false) return <ConsentGate c={c} />          // DPDP: must see the current privacy notice before using My Space
+  if (c.accepted === false && (emp.organisation || 'UIPL') === 'UIPL') return <ConsentGate c={c} />          // DPDP: must see the current privacy notice before using My Space
   return (
     <div className="h-full overflow-auto bg-slate-50 flex flex-col">
       <div className="flex gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0 overflow-x-auto scrollbar-hide">

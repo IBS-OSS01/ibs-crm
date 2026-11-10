@@ -37,7 +37,7 @@ export default function PrivacyAdmin() {
   }, [])
   useEffect(() => { load() }, [load])
 
-  const active = useMemo(() => emps.filter(e => !['exited', 'inactive', 'terminated', 'resigned'].includes(String(e.status || '').toLowerCase())), [emps])
+  const active = useMemo(() => emps.filter(e => (e.organisation || 'UIPL') === 'UIPL' && !['exited', 'inactive', 'terminated', 'resigned'].includes(String(e.status || '').toLowerCase())), [emps])
   const accepted = useMemo(() => new Set(cons.filter(c => c.noticeVersion === notice?.version).map(c => c.employeeId)), [cons, notice])
   const pending = active.filter(e => !accepted.has(e.id))
   const openReqs = (reqs || []).filter(r => r.status === 'open' || r.status === 'inprogress')
