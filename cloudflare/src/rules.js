@@ -47,6 +47,8 @@ export const PUBLIC_LINK_KEYS = ['status', 'statusNote', 'updatedAt']
 export function allowed(col, action, ctx, extra = {}) {
   const rule = RULES[col]
   if (!rule) return false
+  // people employed by another organisation (contractors) are outside HR: only the name directory (hr_employees read) stays open for pickers
+  if (col.startsWith('hr_') && ctx?.org && ctx.org !== 'UIPL' && !(col === 'hr_employees' && action === 'read')) return false
   const need = rule[action]
   if (!need) return false
   const signedIn = !!ctx?.uid, provisioned = signedIn && !!ctx.provisioned, admin = provisioned && ctx.role === 'admin'

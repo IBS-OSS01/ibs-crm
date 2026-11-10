@@ -9,7 +9,7 @@
 //   hr_consents / hr_dsr (DPDP consent + requests): read own only; created by the person themself; requests are answered by HR.
 //   A login is linked to an employee record by hr_employees.userId, or by the same e-mail address.
 export const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
-export const isHr = (ctx) => !!ctx?.provisioned && HR_STAFF.includes(ctx.role)
+export const isHr = (ctx) => !!ctx?.provisioned && HR_STAFF.includes(ctx.role) && !(ctx.org && ctx.org !== 'UIPL')      // contractors from other organisations are never HR staff
 
 const SELF_ONLY = new Set(['hr_salary_slips', 'hr_advances', 'hr_salary_revisions', 'hr_consents', 'hr_dsr'])
 // DPDP: consent records and data-principal requests. Each person creates their own (never HR on their behalf); only HR changes a request afterwards.

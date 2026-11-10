@@ -73,6 +73,7 @@ export default function Layout() {
   const moduleRights = userProfile?.moduleRights || {}
 
   const accessible = modules.filter(m => {
+    if ((m.id === 'me' || m.id === 'hr') && (userProfile?.organisation || 'UIPL') !== 'UIPL') return false      // contractors: outside HR and My Space
     if (m.id === 'me') return true
     if (m.id === 'admin') return userRole === 'admin'
     if (userRole === 'admin') return true

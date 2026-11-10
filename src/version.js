@@ -2,6 +2,6 @@
 // (login screen, post-login module picker, and inside each module).
 //
 // Bump APP_VERSION by 1 every time a change is shipped/deployed.
-export const APP_VERSION = 224
+export const APP_VERSION = 225
 
 export const APP_VERSION_LABEL = `India Business v${APP_VERSION}`

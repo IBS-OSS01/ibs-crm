@@ -80,4 +80,12 @@ ok((await post('/v1/list', { col: 'hr_statutory_filings' }, 'e1', 'e1@x.com')).s
 ok((await post('/v1/list', { col: 'hr_statutory_filings' }, 'm1')).status === 403, 'manager cannot read filings')
 ok(ids(await ls('hr_statutory_filings', 'hr1')) === 'PF_2026-04', 'HR manager reads filings')
 ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_statutory_filings', id: 'PF_2026-04' }] }, 'admin1')).status === 403, 'filings cannot be deleted')
+// contractor (other organisation) is outside HR, even with an admin role
+sql(`INSERT INTO docs (col,id,data,v,u) VALUES ('users','wz1','{\\"role\\":\\"admin\\",\\"organisation\\":\\"Wayzim\\"}',1,1)`)
+ok((await post('/v1/list', { col: 'hr_leaves' }, 'wz1')).status === 403, 'contractor cannot read leaves')
+ok((await post('/v1/list', { col: 'hr_salary_slips' }, 'wz1')).status === 403, 'contractor cannot read pay slips')
+ok((await post('/v1/list', { col: 'hr_statutory_filings' }, 'wz1')).status === 403, 'contractor admin cannot read filings')
+ok((await post('/v1/commit', { ops: [set('hr_leaves', 'LX', { employeeId: 'E1' })] }, 'wz1')).status === 403, 'contractor cannot write HR data')
+const cl = await post('/v1/list', { col: 'hr_employees' }, 'wz1')
+ok(cl.status === 200 && !JSON.stringify(cl.body).includes('50000') && !JSON.stringify(cl.body).includes('ABCDE1234F'), 'contractor sees only the stripped name directory')
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)
