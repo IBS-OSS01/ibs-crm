@@ -40,11 +40,12 @@ export default function Payroll() {
   const empById = useMemo(() => Object.fromEntries((raw?.hrEmployees || []).map(e => [e.id, e])), [raw])
   const slips = useMemo(() => (raw?.hrSlips || []).filter(x => x.month === month && isUipl(empById[x.employeeId])), [raw, month, company, empById])   // UIPL is the employer of everyone, including staff who serve Wayzim
   const t = useMemo(() => payrollTotals(slips, S), [slips, S])
-  const centres = useMemo(() => (raw?.costCentres || []).filter(c => c.active !== false), [raw])
+  const centres = useMemo(() => (raw?.costCentres || []).filter(c => c.active !== false && c.code && c.name !== c.id.replace(/^proj_/, '')), [raw])   // skip empty project records
   const byProject = useMemo(() => payrollByProject(slips, empById, t.pfAdmin), [slips, empById, t.pfAdmin])
   const setProject = async (empId, costCentreId) => {          // remembered on the employee, so next month starts from it
     try { await updateDoc(doc(db, 'hr_employees', empId), { projectCostCentreId: costCentreId || '' }); invalidateFinanceCache(); reload() } catch (e) { setMsg('Could not save the project: ' + e.message) }
   }
+  const setAllProjects = async (costCentreId) => { try { for (const x of slips) await updateDoc(doc(db, 'hr_employees', x.employeeId), { projectCostCentreId: costCentreId || '' }); invalidateFinanceCache(); reload() } catch (e) { setMsg('Could not save the projects: ' + e.message) } }
   const posted = (raw?.vouchers || []).find(v => v.voucherType === 'payroll' && v.company === company && v.month === month && v.status !== 'cancelled')
   const banks = useMemo(() => raw ? cashBankOptions(raw, company) : [], [raw, company])
 
@@ -170,6 +171,7 @@ export default function Payroll() {
                 </table>
               </div>
               {byProject.length > 0 && <p className="text-xs text-slate-600">Charged to projects when posted: {byProject.map(b => `${centres.find(c => c.id === b.costCentreId)?.name || 'project'} — ${b.count} staff, ${fmtAmt(r2(b.gross + b.employerPf + b.employerEsic + b.pfCharges))}`).join(' · ')}. The rest stays in overheads. Projects are chosen per employee in the last column (remembered for next month).</p>}
+              {!posted && canWrite && <div className="flex items-center gap-2 text-sm"><span className="text-slate-600">Set every employee's project to</span><select defaultValue="" onChange={e => { if (e.target.value !== '') setAllProjects(e.target.value === '__none' ? '' : e.target.value); e.target.value = '' }} className="px-2 py-1 border border-slate-300 rounded bg-white"><option value="">choose…</option><option value="__none">— overhead (none) —</option>{centres.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><span className="text-xs text-slate-400">then change individuals in the last column of the table. Anyone left on “overhead” is charged to overheads.</span></div>}
               <p className="text-xs text-slate-500">Plus PF admin charge ₹{fmtAmt(t.pfAdmin)} (0.5% of PF wages, minimum ₹{S.pfAdminMin}). Total employer cost beyond gross: ₹{fmtAmt(t.employerPf + t.pfCharges + t.esicEmployer)}.</p>
               {missingUan.length > 0 && <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">UAN missing for {missingUan.map(x => x.employeeName).join(', ')} — needed for the EPFO ECR file (HR → Employees).</div>}
               {activeNoSlip.length > 0 && <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">No slip yet for {activeNoSlip.map(e => e.name).join(', ')}.</div>}
