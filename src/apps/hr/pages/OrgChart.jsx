@@ -3,9 +3,10 @@
  * plus a department view. Anyone signed in to HR can see names and designations; no pay or personal data is shown.
  */
 import React, { useState, useEffect, useMemo } from 'react'
-import { collection, getDocs } from '../../../lib/cachedFirestore'
+import { collection, getDocs, updateDoc, doc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { isUipl } from '../utils/org.js'
+import { useAuth } from '../../../context/AuthContext'
 
 export function buildTree(emps) {
   const byUser = new Map(emps.filter(e => e.userId).map(e => [e.userId, e]))
@@ -33,13 +34,30 @@ function Node({ e, kids, depth, seen }) {
   )
 }
 
+// would making `mgrUser` the manager of `e` create a loop (the manager already sits below e)?
+export function wouldLoop(emps, e, mgrUser) {
+  const byUser = new Map(emps.filter(x => x.userId).map(x => [x.userId, x]))
+  let cur = byUser.get(mgrUser); const seen = new Set()
+  while (cur && !seen.has(cur.id)) { if (cur.id === e.id) return true; seen.add(cur.id); cur = cur.managerUserId ? byUser.get(cur.managerUserId) : null }
+  return false
+}
+
 export default function OrgChart() {
+  const { userProfile } = useAuth()
+  const canEdit = ['admin', 'hr_manager', 'general_manager'].includes(userProfile?.role)
+  const [msg, setMsg] = useState('')
   const [emps, setEmps] = useState(null)
   const [tab, setTab] = useState('lines')
   const [err, setErr] = useState('')
   useEffect(() => {
     getDocs(collection(db, 'hr_employees')).then(s => { const l = []; s.forEach(d => l.push({ id: d.id, ...d.data() })); setEmps(l.filter(e => e.active !== false && isUipl(e)).sort((a, b) => (a.name || '').localeCompare(b.name || ''))) }).catch(e => setErr(e.message || 'Could not load'))
   }, [])
+  const setManager = async (e, v) => {
+    setErr(''); setMsg('')
+    if (v && wouldLoop(emps, e, v)) return setErr(`That would make ${e.name} and their manager report to each other.`)
+    try { await updateDoc(doc(db, 'hr_employees', e.id), { managerUserId: v }); setEmps(l => l.map(x => x.id === e.id ? { ...x, managerUserId: v } : x)); setMsg(`${e.name} saved.`) }
+    catch (x) { setErr(x.message || 'Could not save') }
+  }
   const tree = useMemo(() => emps ? buildTree(emps) : null, [emps])
   const depts = useMemo(() => { const m = {}; (emps || []).forEach(e => { (m[e.department || 'No department'] ||= []).push(e) }); return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0])) }, [emps])
   if (!emps) return <div className="p-6 text-sm text-slate-500">{err || 'Loading…'}</div>
@@ -48,7 +66,18 @@ export default function OrgChart() {
   return (
     <div className="p-4 max-w-4xl mx-auto space-y-3">
       <h2 className="text-lg font-bold text-slate-800">🏢 Organisation structure</h2>
-      <div className="flex gap-2">{[['lines', 'Reporting lines'], ['dept', 'Departments']].map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`px-4 py-1.5 rounded-full text-sm ${tab === k ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>{l}</button>)}</div>
+      <div className="flex gap-2">{[['lines', 'Reporting lines'], ['dept', 'Departments'], ...(canEdit ? [['edit', 'Edit managers']] : [])].map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`px-4 py-1.5 rounded-full text-sm ${tab === k ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>{l}</button>)}</div>
+      {err && <div className="p-3 rounded-xl bg-red-50 text-red-700 text-sm">{err}</div>}
+      {msg && <div className="p-3 rounded-xl bg-green-50 text-green-700 text-sm">{msg}</div>}
+      {tab === 'edit' && canEdit && (
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+          <div className="p-3 text-xs text-slate-500">A manager must have an app login linked on their own employee record (Employees, App login). Only those people are listed.</div>
+          {emps.map(e => (
+            <div key={e.id} className="p-2 px-3 flex items-center gap-3 text-sm"><span className="flex-1">{e.name} <span className="text-xs text-slate-400">{e.designation || ''}</span></span>
+              <select value={e.managerUserId || ''} onChange={ev => setManager(e, ev.target.value)} className="px-2 py-1 border border-slate-300 rounded-lg text-sm">
+                <option value="">No manager</option>
+                {emps.filter(m => m.userId && m.id !== e.id).map(m => <option key={m.id} value={m.userId}>{m.name}</option>)}</select></div>))}
+        </div>)}
       {tab === 'lines' && (<>
         {unlinked > 0 && <div className="p-3 rounded-xl bg-amber-50 text-amber-800 text-xs">{unlinked} employee(s) have no reporting manager set, so they appear at the top level. Set it on the employee record (Reporting manager).</div>}
         {tree.loops.length > 0 && <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs">Reporting loop: {tree.loops.map(e => e.name).join(', ')} report to each other. Fix the Reporting manager on one of them.</div>}
