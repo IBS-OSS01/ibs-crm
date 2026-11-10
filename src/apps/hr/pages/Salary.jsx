@@ -1,5 +1,6 @@
 import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where } from '../../../lib/cachedFirestore'
 import { computeStatutory, computePT, computeTds, fyStartYear, mergeStatutory } from '../utils/statutory.js'
 import { db } from '../../../lib/firebase-config'
@@ -9,6 +10,7 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 
 export default function Salary() {
   const { user, userProfile } = useAuth()
+  const navigate = useNavigate()
   const isAdmin = userProfile?.role === 'admin'
 
   const today = new Date()
@@ -144,6 +146,10 @@ export default function Salary() {
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
+          {isAdmin && (<>
+            <button onClick={() => navigate('/finance/payroll/post')} className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg">Post to books</button>
+            <button onClick={() => navigate('/finance/payroll/paid')} className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg">Confirm payments</button>
+          </>)}
           {isAdmin && (
             <button onClick={generatePayroll} disabled={generating}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition disabled:opacity-50">
