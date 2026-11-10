@@ -17,6 +17,7 @@ import { verifyIdToken } from './auth.js'
 import { allowed } from './rules.js'
 import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
 import { punch } from './punch.js'
+import { isHr, isScoped, visibleEmployees, scopeOf, stripEmployee, canWriteRow, auditStmts, logAudit, isSensitiveRead } from './hrprivacy.js'
 
 const MAX_OPS = 30
 const PAGE = 300
@@ -38,11 +39,11 @@ const reply = (req, env, body, status = 200) => new Response(typeof body === 'st
 
 // who is asking: { uid, provisioned, role } (loaded lazily — one D1 read, only when a rule needs it)
 async function whoIs(req, env) {
-  let uid = null
+  let uid = null, email = null
   const auth = req.headers.get('Authorization') || ''
-  if (env.DEV_AUTH === '1' && req.headers.get('X-Dev-Uid')) uid = req.headers.get('X-Dev-Uid')      // local testing only; DEV_AUTH is never set in production
-  else if (auth.startsWith('Bearer ')) uid = (await verifyIdToken(auth.slice(7), env.FIREBASE_PROJECT_ID))?.uid || null
-  const ctx = { uid, provisioned: false, role: null }
+  if (env.DEV_AUTH === '1' && req.headers.get('X-Dev-Uid')) { uid = req.headers.get('X-Dev-Uid'); email = req.headers.get('X-Dev-Email') || null }      // local testing only; DEV_AUTH is never set in production
+  else if (auth.startsWith('Bearer ')) { const t = await verifyIdToken(auth.slice(7), env.FIREBASE_PROJECT_ID); uid = t?.uid || null; email = t?.email || null }
+  const ctx = { uid, email, provisioned: false, role: null }
   if (uid) {
     const row = await env.DB.prepare("SELECT data FROM docs WHERE col = 'users' AND id = ?").bind(uid).first()
     if (row) { ctx.provisioned = true; try { ctx.role = JSON.parse(row.data).role || null } catch { /* no role */ } }
@@ -64,6 +65,8 @@ async function list(body, ctx, env) {
     else conds.push('json_extract(data, ?) = ?')
     args.push('$.' + f); if (v !== null) args.push(typeof v === 'boolean' ? (v ? 1 : 0) : v)
   }
+  const scoped = isScoped(col) && !isHr(ctx)
+  if (scoped) { conds.push("json_extract(data, '$.employeeId') IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(await visibleEmployees(col, ctx, env))) }
   if (body.after) { conds.push('id > ?'); args.push(String(body.after)) }
   // since: only the documents written at or after that moment (+ the ones deleted since). A device that has been away longer than
   // the tombstones are kept gets the whole collection instead ("full": true), as does one asking for a very large set of deletions.
@@ -84,10 +87,16 @@ async function list(body, ctx, env) {
   const deleted = wantDeleted ? (tombs.results || []).map(r => r.id) : []
   if (deleted.length > MAX_DELETED) return list({ ...body, since: null }, ctx, env)      // too many deletions to list: send everything
   const all = rows.results || []
+  if (isSensitiveRead(col, ctx)) await logAudit(env, ctx, [{ action: 'read-list', col, n: Math.min(all.length, limit) }])
   const page = all.slice(0, limit)
   const next = all.length > limit ? page[page.length - 1].id : null
   // the stored JSON text is passed straight through (no parse / re-stringify) to keep CPU low
-  const out = page.map(r => `{"id":${JSON.stringify(r.id)},"v":${r.v},"data":${r.data}}`).join(',')
+  let rowsOut = page
+  if (col === 'hr_employees' && !isHr(ctx)) {      // directory basics for everyone; pay, bank, IDs, address, family only on your own record
+    const own = (await scopeOf(ctx, env)).own
+    rowsOut = page.map(r => own.has(r.id) ? r : { ...r, data: JSON.stringify(stripEmployee(JSON.parse(r.data))) })
+  }
+  const out = rowsOut.map(r => `{"id":${JSON.stringify(r.id)},"v":${r.v},"data":${r.data}}`).join(',')
   return `{"docs":[${out}],"next":${JSON.stringify(next)},"stamp":${stampRes.results?.[0]?.u ?? 0},"full":${since === null},"deleted":${JSON.stringify(deleted)}}`
 }
 
@@ -95,7 +104,16 @@ async function getOne(body, ctx, env) {
   const { col, id } = body; checkCol(col); need(okId(id), 400, 'invalid-argument', 'Bad id')
   need(allowed(col, 'read', ctx), 403, 'permission-denied', `Not allowed to read ${col}`)
   const r = await env.DB.prepare('SELECT v, data FROM docs WHERE col = ? AND id = ?').bind(col, id).first()
-  return r ? `{"doc":{"id":${JSON.stringify(id)},"v":${r.v},"data":${r.data}}}` : '{"doc":null}'
+  if (!r) return '{"doc":null}'
+  if (isSensitiveRead(col, ctx)) await logAudit(env, ctx, [{ action: 'read', col, id }])
+  let dataText = r.data
+  if (!isHr(ctx)) {
+    if (isScoped(col)) {
+      const eid = JSON.parse(r.data).employeeId
+      need((await visibleEmployees(col, ctx, env)).includes(eid), 403, 'permission-denied', `Not allowed to read this ${col} record`)
+    } else if (col === 'hr_employees' && !(await scopeOf(ctx, env)).own.has(id)) dataText = JSON.stringify(stripEmployee(JSON.parse(r.data)))
+  }
+  return `{"doc":{"id":${JSON.stringify(id)},"v":${r.v},"data":${dataText}}}`
 }
 
 async function stamps(body, ctx, env) {
@@ -143,7 +161,7 @@ async function commit(body, ctx, env) {
     for (const [k, v] of expect) if (startV.has(k) && startV.get(k) !== v) throw new HttpError(409, 'aborted', 'A document changed since it was read')
 
     const now = new Date().toISOString(), nowMs = Date.now()
-    const stmts = [], returned = []
+    const stmts = [], returned = [], audit = []
     // one guard statement for the whole commit: aborts (and rolls back) everything if any document changed since we read it
     const guardRows = keys.map(k => [k.slice(0, k.indexOf('/')), k.slice(k.indexOf('/') + 1), startV.get(k)])
     stmts.push(env.DB.prepare("SELECT json(CASE WHEN (SELECT COUNT(*) FROM json_each(?) j WHERE COALESCE((SELECT d.v FROM docs d WHERE d.col = json_extract(j.value, '$[0]') AND d.id = json_extract(j.value, '$[1]')), 0) <> json_extract(j.value, '$[2]')) = 0 THEN '1' ELSE 'x' END)").bind(JSON.stringify(guardRows)))
@@ -155,6 +173,8 @@ async function commit(body, ctx, env) {
       let data = null
       try { data = applyOp(cur.data, o, now) } catch (e) { if (e instanceof WriteError) throw new HttpError(e.code === 'not-found' ? 404 : 400, e.code, e.message); throw e }
       need(allowed(o.col, action, ctx, { changedKeys: changedKeys(cur.data, data) }), 403, 'permission-denied', `Not allowed to ${action} in ${o.col}`)
+      if (o.col.startsWith('hr_') && !isHr(ctx)) need(await canWriteRow(o.col, ctx, env, [cur.data?.employeeId, data?.employeeId]), 403, 'permission-denied', `Not allowed to ${action} this record in ${o.col}`)
+      if (o.col.startsWith('hr_')) audit.push({ action, col: o.col, id: o.id, keys: o.t === 'delete' ? [] : Object.keys(o.data || {}).slice(0, 40), emp: data?.employeeId || cur.data?.employeeId || null })
       if (o.t === 'delete') {
         stmts.push(env.DB.prepare('DELETE FROM docs WHERE col = ? AND id = ?').bind(o.col, o.id))
         if (cur.data) stmts.push(env.DB.prepare('INSERT INTO tomb (col, id, u) VALUES (?, ?, ?) ON CONFLICT(col, id) DO UPDATE SET u = excluded.u').bind(o.col, o.id, nowMs))
@@ -169,6 +189,7 @@ async function commit(body, ctx, env) {
       }
     }
     if (ops.some(o => o.t === 'delete')) stmts.push(env.DB.prepare('DELETE FROM tomb WHERE u < ?').bind(nowMs - TOMB_KEEP_MS))
+    stmts.push(...auditStmts(env, ctx, audit))
     for (const c of cols) stmts.push(env.DB.prepare('INSERT INTO colstamp (col, u) VALUES (?, ?) ON CONFLICT(col) DO UPDATE SET u = MAX(colstamp.u + 1, excluded.u)').bind(c, nowMs))
 
     try { await env.DB.batch(stmts) }

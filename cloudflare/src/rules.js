@@ -26,6 +26,7 @@ export const RULES = {
   crm_targets: adminWrites,
   hr_salary_revisions: adminWrites,
   hr_goals: open, hr_reviews: open,            // My Space > Performance (goals set by employee/manager, review ratings)
+  hr_audit_log: { read: A, create: false, update: false, delete: false },   // written only by the Worker itself (hrprivacy.js)
   hr_locations: adminWrites,               // office / site locations used to check attendance punches
   company_settings: adminWrites,
   finance_accounts: adminWrites,

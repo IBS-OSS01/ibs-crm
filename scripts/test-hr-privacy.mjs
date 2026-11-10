@@ -1,0 +1,50 @@
+// HR privacy rules against a LOCAL Worker (same setup as test-cloudflare.mjs: schema applied, `wrangler dev --local --var DEV_AUTH:1 --port 8787`).
+import { execSync } from 'child_process'
+const BASE = process.env.API || 'http://127.0.0.1:8787'
+let pass = 0, fail = 0
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗ ' + m) } }
+const post = async (path, body, uid, email) => {
+  const r = await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(uid ? { 'X-Dev-Uid': uid } : {}), ...(email ? { 'X-Dev-Email': email } : {}) }, body: JSON.stringify(body) })
+  return { status: r.status, body: await r.json() }
+}
+const sql = (q) => execSync(`npx wrangler d1 execute ibs-data --local --command "${q}"`, { cwd: new URL('../cloudflare', import.meta.url), stdio: 'pipe' })
+sql("DELETE FROM docs; DELETE FROM colstamp; DELETE FROM tomb;")
+sql(`INSERT INTO docs (col,id,data,v,u) VALUES ('users','admin1','{\\"role\\":\\"admin\\"}',1,1),('users','hr1','{\\"role\\":\\"hr_manager\\"}',1,1),('users','e1','{\\"role\\":\\"sales_assistant\\"}',1,1),('users','m1','{\\"role\\":\\"site_manager\\"}',1,1),('users','x1','{\\"role\\":\\"sales_assistant\\"}',1,1)`)
+const set = (col, id, data) => ({ t: 'set', col, id, data })
+const seed = await post('/v1/commit', { ops: [
+  set('hr_employees', 'E1', { name: 'Eve', email: 'e1@x.com', managerUserId: 'm1', salary: 50000, bankAccountNo: '123456789', panNumber: 'ABCDE1234F', department: 'Sales', permanentCity: 'Pune' }),
+  set('hr_employees', 'E2', { name: 'Raj', email: 'e2@x.com', salary: 70000, department: 'Ops' }),
+  set('hr_employees', 'M1', { name: 'Mgr', userId: 'm1', salary: 90000 }),
+  set('hr_salary_slips', 'S1', { employeeId: 'E1', netSalary: 1 }), set('hr_salary_slips', 'S2', { employeeId: 'E2', netSalary: 2 }),
+  set('hr_leaves', 'L1', { employeeId: 'E1', status: 'pending' }), set('hr_leaves', 'L2', { employeeId: 'E2', status: 'pending' }),
+] }, 'admin1')
+ok(seed.status === 200, 'seed ' + JSON.stringify(seed.body))
+const ids = (r) => (r.body.docs || []).map(d => d.id).sort().join(',')
+const ls = (col, uid, email) => post('/v1/list', { col }, uid, email)
+
+// employee e1 (linked by e-mail)
+ok(ids(await ls('hr_salary_slips', 'e1', 'E1@x.com')) === 'S1', 'employee sees only own slip')
+ok(ids(await ls('hr_leaves', 'e1', 'e1@x.com')) === 'L1', 'employee sees only own leave')
+ok(ids(await ls('hr_salary_slips', 'x1', 'nobody@x.com')) === '', 'unlinked login sees no slips')
+let emps = await ls('hr_employees', 'e1', 'e1@x.com')
+const byId = Object.fromEntries(emps.body.docs.map(d => [d.id, d.data]))
+ok(byId.E1.salary === 50000 && byId.E1.bankAccountNo === '123456789', 'employee sees own full record')
+ok(byId.E2.name === 'Raj' && byId.E2.salary === undefined && byId.E2.department === 'Ops', 'others: directory fields only, no salary')
+ok(byId.E1.permanentCity === 'Pune' && (await post('/v1/get', { col: 'hr_employees', id: 'E2' }, 'e1', 'e1@x.com')).body.doc.data.salary === undefined, 'get also strips')
+ok((await post('/v1/get', { col: 'hr_salary_slips', id: 'S2' }, 'e1', 'e1@x.com')).status === 403, "cannot get someone else's slip")
+// manager m1 (userId on M1, E1 reports to m1)
+ok(ids(await ls('hr_leaves', 'm1')) === 'L1', 'manager sees the leave of a report')
+ok(ids(await ls('hr_salary_slips', 'm1')) === '', "manager does not see reports' slips (no own slip)")
+ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_leaves', id: 'L1', data: { status: 'approved' } }] }, 'm1')).status === 200, 'manager approves report leave')
+ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_leaves', id: 'L2', data: { status: 'approved' } }] }, 'm1')).status === 403, 'manager cannot approve a non-report leave')
+// writes by an employee
+ok((await post('/v1/commit', { ops: [set('hr_leaves', 'L9', { employeeId: 'E1', status: 'pending' })] }, 'e1', 'e1@x.com')).status === 200, 'employee applies own leave')
+ok((await post('/v1/commit', { ops: [set('hr_leaves', 'L8', { employeeId: 'E2', status: 'pending' })] }, 'e1', 'e1@x.com')).status === 403, 'employee cannot file leave for someone else')
+ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_employees', id: 'E1', data: { salary: 999999 } }] }, 'e1', 'e1@x.com')).status === 403, 'employee cannot change own salary')
+ok((await post('/v1/commit', { ops: [set('hr_salary_slips', 'S3', { employeeId: 'E1', netSalary: 9 })] }, 'e1', 'e1@x.com')).status === 403, 'employee cannot write a slip')
+// HR staff
+ok(ids(await ls('hr_salary_slips', 'hr1')) === 'S1,S2', 'hr_manager sees all slips')
+ok(ids(await ls('hr_leaves', 'admin1')) === 'L1,L2,L9', 'admin sees all leaves')
+ok((await ls('hr_employees', 'hr1')).body.docs.find(d => d.id === 'E2').data.salary === 70000, 'hr_manager sees salaries')
+ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_employees', id: 'E1', data: { salary: 55000 } }] }, 'hr1')).status === 200, 'hr_manager edits employee')
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)

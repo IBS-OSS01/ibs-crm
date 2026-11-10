@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import HRDashboard from './pages/HRDashboard.jsx'
 import Employees from './pages/Employees.jsx'
 import EmployeeProfile from './pages/EmployeeProfile.jsx'
+import EmployeeImport from './pages/EmployeeImport.jsx'
 import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
 import Locations from './pages/Locations.jsx'
@@ -28,6 +29,7 @@ export default function HRApp() {
   const TABS = [
     { label: '📊 Dashboard',     path: '/hr',               match: (p) => p === '/hr' || p === '/hr/' },
     { label: '👤 Employees',     path: '/hr/employees',     match: (p) => p.startsWith('/hr/employees') },
+    { label: '📥 Import',        path: '/hr/import',        match: (p) => p.startsWith('/hr/import') },
     { label: '📅 Attendance',    path: '/hr/attendance',    match: (p) => p.startsWith('/hr/attendance') },
     { label: '👥 Team Attendance', path: '/hr/team-attendance', match: (p) => p.startsWith('/hr/team-attendance') },
     { label: '📍 Locations',     path: '/hr/locations',     match: (p) => p.startsWith('/hr/locations') },
@@ -58,6 +60,7 @@ export default function HRApp() {
           <Route path="/"             element={<HRDashboard />} />
           <Route path="/employees"        element={<Employees />} />
           <Route path="/employee/:id"     element={<EmployeeProfile />} />
+          <Route path="/import"           element={<EmployeeImport />} />
           <Route path="/attendance"       element={<Attendance />} />
           <Route path="/team-attendance"  element={<TeamAttendance />} />
           <Route path="/locations"        element={<Locations />} />
