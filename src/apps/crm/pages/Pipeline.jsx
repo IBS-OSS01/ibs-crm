@@ -558,7 +558,7 @@ export default function Pipeline() {
   // Download visible pipeline as CSV
   const handleDownload = () => {
     const allVisible = deals.filter(d => {
-      if (ayFilter !== 'all' && d.closingDate) {
+      if (ayFilter !== 'all' && d.closingDate && isClosedDeal(d)) {      // year filter trims finished deals only; open deals always show
         const ayOpt = AY_OPTIONS.find(f => f.year === ayFilter)
         if (ayOpt && (d.closingDate < ayOpt.start || d.closingDate > ayOpt.end)) return false
       }
@@ -1246,7 +1246,7 @@ export default function Pipeline() {
             // Role-based visibility filter
             const visibleDeals = deals.filter(d => {
               // AY filter
-              if (ayFilter !== 'all' && d.closingDate) {
+              if (ayFilter !== 'all' && d.closingDate && isClosedDeal(d)) {      // year filter trims finished deals only; open deals always show
                 const ayOpt = AY_OPTIONS.find(f => f.year === ayFilter)
                 if (ayOpt && (d.closingDate < ayOpt.start || d.closingDate > ayOpt.end)) return false
               }
