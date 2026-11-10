@@ -9,6 +9,7 @@ import AuditLog from './pages/AuditLog.jsx'
 import BreachRegister from './pages/BreachRegister.jsx'
 import PrivacyAdmin from './pages/PrivacyAdmin.jsx'
 import SecuritySettings from './pages/SecuritySettings.jsx'
+import StatutoryCalendar from './pages/StatutoryCalendar.jsx'
 import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
 import Locations from './pages/Locations.jsx'
@@ -43,7 +44,7 @@ export default function HRApp() {
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
       t('PF / ESIC', '/hr/statutory'), t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
-    ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Privacy (DPDP)', '/hr/privacy'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
+    ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Privacy (DPDP)', '/hr/privacy'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
   ]
   const group = GROUPS.find(g => g.items.some(i => i.match(location.pathname))) || GROUPS[0]
 
@@ -79,6 +80,7 @@ export default function HRApp() {
           <Route path="/breaches"         element={<BreachRegister />} />
           <Route path="/privacy"          element={<PrivacyAdmin />} />
           <Route path="/security"         element={<SecuritySettings />} />
+          <Route path="/calendar"         element={<StatutoryCalendar />} />
           <Route path="/attendance"       element={<Attendance />} />
           <Route path="/team-attendance"  element={<TeamAttendance />} />
           <Route path="/locations"        element={<Locations />} />

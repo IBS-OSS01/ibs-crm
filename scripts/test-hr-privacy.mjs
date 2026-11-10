@@ -73,4 +73,11 @@ ok((await post('/v1/commit', { ops: [set('hr_dsr', 'R1', { employeeId: 'E1', kin
 ok((await ls('hr_dsr', 'e1', 'e1@x.com')).body.docs[0].data.status === 'open', 'new request is always open')
 ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_dsr', id: 'R1', data: { status: 'closed' } }] }, 'e1', 'e1@x.com')).status === 403, 'employee cannot close own request')
 ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_dsr', id: 'R1', data: { status: 'closed', response: 'ok' } }] }, 'hr1')).status === 200, 'HR answers a request')
+// statutory filings: HR staff only, never deleted
+ok((await post('/v1/commit', { ops: [set('hr_statutory_filings', 'PF_2026-04', { kind: 'PF', status: 'filed' })] }, 'hr1')).status === 200, 'HR manager records a filing')
+ok((await post('/v1/commit', { ops: [set('hr_statutory_filings', 'PF_2026-05', { kind: 'PF' })] }, 'e1', 'e1@x.com')).status === 403, 'employee cannot record a filing')
+ok((await post('/v1/list', { col: 'hr_statutory_filings' }, 'e1', 'e1@x.com')).status === 403, 'employee cannot read filings')
+ok((await post('/v1/list', { col: 'hr_statutory_filings' }, 'm1')).status === 403, 'manager cannot read filings')
+ok(ids(await ls('hr_statutory_filings', 'hr1')) === 'PF_2026-04', 'HR manager reads filings')
+ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_statutory_filings', id: 'PF_2026-04' }] }, 'admin1')).status === 403, 'filings cannot be deleted')
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)
