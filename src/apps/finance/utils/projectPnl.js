@@ -8,7 +8,7 @@ import { poProgress } from './purchaseOrders.js'
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
 export const projectCentreId = (projectId) => `proj_${projectId}`
-export const projectCentreName = (p) => [p.projectNumber, p.projectName].filter(Boolean).join(' – ') || p.id
+export const projectCentreName = (p) => [p.projectNumber, p.projectName || p.dealTitle].filter(Boolean).join(' – ') || p.id
 
 // → [{ id, data, isNew }]  the cost centres that must be created (or have their name / link refreshed) so every project has one
 export function projectCentreWork(projects = [], centres = []) {
