@@ -70,6 +70,7 @@ export async function canWriteRow(col, ctx, env, ids) {
 // ── audit trail (DPDP Act 2023 / IT Act s.43A "reasonable security practices": who touched personal data, and when) ───────────
 // Rows go straight into `hr_audit_log` (nobody can write it through the API; admins read it). Values are never logged, only field names.
 export const AUDIT_COL = 'hr_audit_log'
+export const REVEALABLE = new Set(['panNumber', 'aadharNumber', 'bankAccountNo', 'uan', 'dob'])      // masked on screen until the viewer clicks Show (that click is logged)
 const SENSITIVE_READ = new Set(['hr_salary_slips', 'hr_salary_revisions', 'hr_advances'])
 export const isSensitiveRead = (col, ctx) => isHr(ctx) && (SENSITIVE_READ.has(col) || col === 'hr_employees')      // HR staff reading everyone's data; people reading their own is not logged
 

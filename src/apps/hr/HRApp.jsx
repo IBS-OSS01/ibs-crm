@@ -5,6 +5,7 @@ import HRDashboard from './pages/HRDashboard.jsx'
 import Employees from './pages/Employees.jsx'
 import EmployeeProfile from './pages/EmployeeProfile.jsx'
 import EmployeeImport from './pages/EmployeeImport.jsx'
+import AuditLog from './pages/AuditLog.jsx'
 import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
 import Locations from './pages/Locations.jsx'
@@ -40,6 +41,7 @@ export default function HRApp() {
     { label: '💳 Advances',        path: '/hr/advances',         match: (p) => p.startsWith('/hr/advances') },
     { label: '🧾 Expenses',        path: '/hr/expenses',         match: (p) => p.startsWith('/hr/expenses') },
     { label: '✅ My Tasks',      path: '/hr/my-tasks',      match: (p) => p.startsWith('/hr/my-tasks') },
+    ...(role === 'admin' ? [{ label: '🛡️ Audit Log', path: '/hr/audit', match: (p) => p.startsWith('/hr/audit') }] : []),
     ...(isManager ? [{ label: '📊 Task Tracker', path: '/hr/task-tracker', match: (p) => p.startsWith('/hr/task-tracker') }] : []),
   ]
 
@@ -61,6 +63,7 @@ export default function HRApp() {
           <Route path="/employees"        element={<Employees />} />
           <Route path="/employee/:id"     element={<EmployeeProfile />} />
           <Route path="/import"           element={<EmployeeImport />} />
+          <Route path="/audit"            element={<AuditLog />} />
           <Route path="/attendance"       element={<Attendance />} />
           <Route path="/team-attendance"  element={<TeamAttendance />} />
           <Route path="/locations"        element={<Locations />} />

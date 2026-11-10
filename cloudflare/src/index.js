@@ -17,7 +17,7 @@ import { verifyIdToken } from './auth.js'
 import { allowed } from './rules.js'
 import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
 import { punch } from './punch.js'
-import { isHr, isScoped, visibleEmployees, scopeOf, stripEmployee, canWriteRow, auditStmts, logAudit, isSensitiveRead } from './hrprivacy.js'
+import { REVEALABLE, isHr, isScoped, visibleEmployees, scopeOf, stripEmployee, canWriteRow, auditStmts, logAudit, isSensitiveRead } from './hrprivacy.js'
 
 const MAX_OPS = 30
 const PAGE = 300
@@ -224,6 +224,14 @@ export default {
         case '/v1/count': return reply(req, env, await count(body, ctx, env))
         case '/v1/commit': return reply(req, env, await commit(body, ctx, env))
         case '/v1/punch': return reply(req, env, await punch(body, ctx, env, HttpError))
+        case '/v1/audit-reveal': {      // someone un-masked an ID / bank number on screen: log it (field name only, never the value)
+          need(ctx.provisioned, 403, 'forbidden', 'Not provisioned')
+          const field = String(body.field || ''), emp = String(body.emp || '')
+          need(REVEALABLE.has(field) && emp, 400, 'bad-request', 'Unknown field')
+          need(isHr(ctx) || (await scopeOf(ctx, env)).own.has(emp), 403, 'forbidden', 'Not your record')
+          await logAudit(env, ctx, [{ action: 'reveal', col: 'hr_employees', id: emp, emp, keys: [field] }])
+          return reply(req, env, { ok: true })
+        }
         default: throw new HttpError(404, 'not-found', 'Unknown endpoint')
       }
     } catch (e) {

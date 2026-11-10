@@ -5,7 +5,7 @@
  */
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { doc, getDoc, updateDoc } from '../../../lib/cachedFirestore'
+import { doc, getDoc, updateDoc, callWorker } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
@@ -21,6 +21,24 @@ const SECTIONS = [
   { id: 'employment', label: '📄 Employment Docs', icon: '📄' },
   { id: 'bank',       label: '🏦 Bank Details',    icon: '🏦' },
 ]
+
+// ID and bank numbers are shown masked (last 4 only); "Show" reveals for 30 s and records the click in the HR audit log (DPDP / IT Act s.43A)
+const MASKED = new Set(['panNumber', 'aadharNumber', 'bankAccountNo', 'uan'])
+const maskText = (v) => { const s = String(v); return s.length <= 4 ? '••••' : '•'.repeat(s.length - 4) + s.slice(-4) }
+function MaskedValue({ value, field, empId }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(false), 30000); return () => clearTimeout(t) }, [shown])
+  const reveal = () => {
+    setShown(true)
+    callWorker('/v1/audit-reveal', { emp: empId, field }).catch(() => {})
+  }
+  return (
+    <p className="text-sm text-slate-800 py-1 flex items-center gap-2">
+      <span className="font-mono">{shown ? value : maskText(value)}</span>
+      <button type="button" onClick={shown ? () => setShown(false) : reveal} className="text-xs text-blue-600 hover:underline">{shown ? 'Hide' : 'Show'}</button>
+    </p>
+  )
+}
 
 // Defined at module level so inputs keep focus while typing (a component defined inside another re-mounts on every keystroke)
 function Field({ c, label, value, editKey, type = 'text', options }) {
@@ -47,6 +65,7 @@ function Field({ c, label, value, editKey, type = 'text', options }) {
           <input type={type} value={form[editKey] || ''} onChange={e => set(editKey, e.target.value)} className={cls} />
         )
       ) : (
+        MASKED.has(editKey) && value ? <MaskedValue value={value} field={editKey} empId={c.empId} /> :
         <p className="text-sm text-slate-800 py-1 whitespace-pre-line">
           {type === 'checkbox'
             ? (value ? <span className="text-green-600 font-semibold">{isV ? '✓ Verified' : 'Yes'}</span> : <span className="text-slate-400">{isV ? 'Not verified' : 'No'}</span>)
@@ -165,7 +184,7 @@ export default function EmployeeProfile() {
   if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">Loading…</div>
   if (!emp)    return <div className="flex items-center justify-center h-64 text-slate-400">Employee not found.</div>
 
-  const ctx = { editing, form, set }
+  const ctx = { editing, form, set, empId: id }
 
   return (
     <div className="p-3 sm:p-4 max-w-4xl mx-auto space-y-4">

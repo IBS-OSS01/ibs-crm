@@ -47,4 +47,12 @@ ok(ids(await ls('hr_salary_slips', 'hr1')) === 'S1,S2', 'hr_manager sees all sli
 ok(ids(await ls('hr_leaves', 'admin1')) === 'L1,L2,L9', 'admin sees all leaves')
 ok((await ls('hr_employees', 'hr1')).body.docs.find(d => d.id === 'E2').data.salary === 70000, 'hr_manager sees salaries')
 ok((await post('/v1/commit', { ops: [{ t: 'update', col: 'hr_employees', id: 'E1', data: { salary: 55000 } }] }, 'hr1')).status === 200, 'hr_manager edits employee')
+// reveal (un-mask) logging
+ok((await post('/v1/audit-reveal', { emp: 'E1', field: 'panNumber' }, 'e1', 'e1@x.com')).status === 200, 'employee can log un-masking own PAN')
+ok((await post('/v1/audit-reveal', { emp: 'E2', field: 'panNumber' }, 'e1', 'e1@x.com')).status === 403, "employee cannot un-mask someone else's PAN")
+ok((await post('/v1/audit-reveal', { emp: 'E2', field: 'salary' }, 'hr1')).status === 400, 'only masked fields can be logged')
+ok((await post('/v1/audit-reveal', { emp: 'E2', field: 'aadharNumber' }, 'hr1')).status === 200, 'hr can log un-masking')
+const al = await ls('hr_audit_log', 'admin1')
+ok((al.body.docs || []).some(d => d.data.action === 'reveal' && d.data.emp === 'E2' && d.data.keys[0] === 'aadharNumber'), 'reveal appears in audit log')
+ok((await ls('hr_audit_log', 'hr1')).status === 403, 'hr_manager cannot read audit log')
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)
