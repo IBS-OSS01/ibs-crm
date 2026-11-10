@@ -79,7 +79,6 @@ export default function Payroll() {
   const confirmPaid = async (list, separate) => {
     if (!list.length) return setSp({ ...sp, error: 'Select at least one employee.' })
     if (!posted) return setSp({ ...sp, error: `Post the ${ml(month)} payroll to the books first (Post payroll tab), so the payment has a salary payable to settle.` })
-    if (!sp.ref.trim() && !separate) return setSp({ ...sp, error: 'Enter the UTR / batch reference shown on the bank statement.' })
     const bank = banks.find(b => b.key === sp.bankKey) || banks[0]
     if (!bank) return setSp({ ...sp, error: 'No bank account found.' })
     setSp({ ...sp, saving: true, error: '' })
@@ -90,7 +89,7 @@ export default function Payroll() {
       for (const g of groups) {
         const total = r2(g.reduce((s, x) => s + num(x.netSalary), 0))
         const names = g.map(x => x.employeeName).join(', ')
-        const ref = separate ? (sp.ref.trim() ? `${sp.ref.trim()}-${g[0].employeeName.split(' ')[0]}` : '') : sp.ref.trim()
+        const ref = separate ? (sp.ref.trim() ? `${sp.ref.trim()}-${g[0].employeeName.split(' ')[0]}` : '') : sp.ref.trim()   // optional: filled in when the bank line is matched
         const res = await createVoucher({ voucherType: 'payment', company, date: sp.paidOn, partyAmount: 0, allocations: [], accountLines: [{ accountCode: '2150', amount: total, description: `Salary ${ml(month)} paid` }], tds: { applicable: false }, bankAccountCode: bank.code, bankAccountId: bank.id, refNumber: ref, narration: `Salary ${ml(month)} — ${g.length === 1 ? names : `${g.length} employees (${names.slice(0, 120)})`}`, amount: total }, { user, profile: userProfile, lockedUpTo })
         await addDoc(collection(db, 'finance_salary_payments'), { company, month, items: g.map(x => ({ slipId: x.id, employeeId: x.employeeId, name: x.employeeName, amount: r2(num(x.netSalary)) })), amount: total, paidOn: sp.paidOn, ref, voucherId: res.id, voucherNumber: res.voucherNumber, createdAt: new Date().toISOString(), createdBy: user?.uid || '' })
         n++
@@ -205,7 +204,7 @@ export default function Payroll() {
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                     <Field label="Paid on"><input type="date" value={sp.paidOn} onChange={e => setSp({ ...sp, paidOn: e.target.value })} className={formInputCls} /></Field>
                     <Field label="Paid from"><select value={sp.bankKey || banks[0]?.key || ''} onChange={e => setSp({ ...sp, bankKey: e.target.value })} className={formInputCls}>{banks.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}</select></Field>
-                    <Field label="UTR / batch reference"><input value={sp.ref} onChange={e => setSp({ ...sp, ref: e.target.value })} className={formInputCls} /></Field>
+                    <Field label="UTR / batch reference (optional)"><input value={sp.ref} onChange={e => setSp({ ...sp, ref: e.target.value })} className={formInputCls} /></Field>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button className={btnPrimary} disabled={sp.saving || !chosen.length} onClick={() => confirmPaid(chosen, false)}>{sp.saving ? 'Saving…' : `Confirm payment done — ${chosen.length} selected (₹${fmtAmt(chosenTotal)})`}</button>
