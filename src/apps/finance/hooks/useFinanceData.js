@@ -37,6 +37,7 @@ export const COLLECTIONS = {
   tdsReturns: 'finance_tds_returns',
   fxRates: 'finance_fx_rates',
   statutoryChallans: 'finance_statutory_challans',
+  salaryPayments: 'finance_salary_payments',
   hrSlips: 'hr_salary_slips',
   hrEmployees: 'hr_employees',
   gstChallans: 'finance_gst_challans',

@@ -16,7 +16,7 @@ import { cashBankOptions, Field } from '../components/formShared.jsx'
 import { ReportShell, CompanyToggle, Badge, Empty, cardCls, inputCls, formInputCls, thCls, btnPrimary, btnGhost, useFinancePerms } from '../components/FinanceUI.jsx'
 import { companyLabel } from '../../../lib/companyNames'
 
-const TABS = [['post', 'Post payroll'], ['dues', 'PF & ESIC dues'], ['rates', 'Statutory rates']]
+const TABS = [['post', 'Post payroll'], ['paid', 'Salary payments'], ['dues', 'PF & ESIC dues'], ['rates', 'Statutory rates']]
 const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const ml = (ym) => `${MN[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`
 const Th = ({ children, right }) => <th className={`${thCls} ${right ? 'text-right' : 'text-left'}`}>{children}</th>
@@ -28,7 +28,7 @@ export default function Payroll() {
   const navigate = useNavigate()
   const { user, userProfile } = useAuth()
   const { canWrite, isAdmin } = useFinancePerms()
-  const { raw, loading, reload } = useFinanceData(['statutoryChallans', 'hrSlips', 'hrEmployees', 'costCentres'])
+  const { raw, loading, reload } = useFinanceData(['statutoryChallans', 'salaryPayments', 'hrSlips', 'hrEmployees', 'costCentres'])
   const [company, setCompany] = useState('UIPL')
   const [month, setMonth] = useState(prevMonth())
   const [fy, setFy] = useState(currentFY())
@@ -63,6 +63,39 @@ export default function Payroll() {
       }, { user, profile: userProfile, lockedUpTo })
       invalidateFinanceCache(); reload(); setMsg(`Payroll for ${ml(month)} posted to the books.`)
     } catch (e) { setMsg(e instanceof VoucherError ? e.message : 'Could not post: ' + e.message) } finally { setBusy(false) }
+  }
+
+
+  // ── salary payments: confirm that slips were paid, one by one, in a group or all together ──
+  const [sel, setSel] = useState({})
+  const [sp, setSp] = useState({ paidOn: todayStr(), bankKey: '', ref: '', error: '', saving: false })
+  const liveVoucher = (id) => (raw?.vouchers || []).find(v => v.id === id && v.status !== 'cancelled')
+  const payments = useMemo(() => (raw?.salaryPayments || []).filter(x => x.company === company && x.month === month && liveVoucher(x.voucherId)), [raw, company, month])
+  const paidSlip = useMemo(() => { const m = {}; payments.forEach(p => (p.items || []).forEach(i => { m[i.slipId] = p })); return m }, [payments])
+  const unpaid = slips.filter(x => !paidSlip[x.id] && num(x.netSalary) > 0)
+  const chosen = unpaid.filter(x => sel[x.id])
+  const chosenTotal = r2(chosen.reduce((s, x) => s + num(x.netSalary), 0))
+  const confirmPaid = async (list, separate) => {
+    if (!list.length) return setSp({ ...sp, error: 'Select at least one employee.' })
+    if (!posted) return setSp({ ...sp, error: `Post the ${ml(month)} payroll to the books first (Post payroll tab), so the payment has a salary payable to settle.` })
+    if (!sp.ref.trim() && !separate) return setSp({ ...sp, error: 'Enter the UTR / batch reference shown on the bank statement.' })
+    const bank = banks.find(b => b.key === sp.bankKey) || banks[0]
+    if (!bank) return setSp({ ...sp, error: 'No bank account found.' })
+    setSp({ ...sp, saving: true, error: '' })
+    try {
+      const lockedUpTo = await getBooksLockDate(company)
+      const groups = separate ? list.map(x => [x]) : [list]
+      let n = 0
+      for (const g of groups) {
+        const total = r2(g.reduce((s, x) => s + num(x.netSalary), 0))
+        const names = g.map(x => x.employeeName).join(', ')
+        const ref = separate ? (sp.ref.trim() ? `${sp.ref.trim()}-${g[0].employeeName.split(' ')[0]}` : '') : sp.ref.trim()
+        const res = await createVoucher({ voucherType: 'payment', company, date: sp.paidOn, partyAmount: 0, allocations: [], accountLines: [{ accountCode: '2150', amount: total, description: `Salary ${ml(month)} paid` }], tds: { applicable: false }, bankAccountCode: bank.code, bankAccountId: bank.id, refNumber: ref, narration: `Salary ${ml(month)} — ${g.length === 1 ? names : `${g.length} employees (${names.slice(0, 120)})`}`, amount: total }, { user, profile: userProfile, lockedUpTo })
+        await addDoc(collection(db, 'finance_salary_payments'), { company, month, items: g.map(x => ({ slipId: x.id, employeeId: x.employeeId, name: x.employeeName, amount: r2(num(x.netSalary)) })), amount: total, paidOn: sp.paidOn, ref, voucherId: res.id, voucherNumber: res.voucherNumber, createdAt: new Date().toISOString(), createdBy: user?.uid || '' })
+        n++
+      }
+      invalidateFinanceCache(); reload(); setSel({}); setSp({ ...sp, saving: false, ref: '', error: '' }); setMsg(`${n} payment voucher${n > 1 ? 's' : ''} created. Match ${n > 1 ? 'them' : 'it'} in Bank Reconciliation.`)
+    } catch (e) { setSp(x => ({ ...x, saving: false, error: e instanceof VoucherError ? e.message : 'Error: ' + e.message })) }
   }
 
   // ── dues ──
@@ -115,7 +148,7 @@ export default function Payroll() {
       filters={<>
         <CompanyToggle value={company} onChange={setCompany} />
         <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm">{TABS.map(([k, l]) => <button key={k} onClick={() => navigate(`/finance/payroll/${k}`)} className={`px-3 py-1.5 font-medium ${k === tab ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{l}</button>)}</div>
-        {tab === 'post' && <input type="month" value={month} onChange={e => setMonth(e.target.value)} className={inputCls} />}
+        {(tab === 'post' || tab === 'paid') && <input type="month" value={month} onChange={e => setMonth(e.target.value)} className={inputCls} />}
         {tab === 'dues' && <select value={fy} onChange={e => setFy(e.target.value)} className={inputCls}>{fyList().map(f => <option key={f} value={f}>FY 20{f.slice(0, 2)}-{f.slice(3)}</option>)}</select>}
       </>}>
       {msg && <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm flex justify-between"><span>{msg}</span><button onClick={() => setMsg('')}>✕</button></div>}
@@ -149,6 +182,45 @@ export default function Payroll() {
                   <button className={btnPrimary} disabled={busy} onClick={post}>{busy ? 'Posting…' : `Post ${ml(month)} payroll to books`}</button>
                 </div>
               )}
+            </>
+          )}
+        </>
+      )}
+
+      {tab === 'paid' && (
+        <>
+          {slips.length === 0 && <Empty>No salary slips for {companyLabel(company)} in {ml(month)}.</Empty>}
+          {slips.length > 0 && (
+            <>
+              {!posted && <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">The {ml(month)} payroll is not posted to the books yet. Post it on the Post payroll tab before confirming payments.</div>}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                {[['Net pay (slips)', r2(slips.reduce((s, x) => s + num(x.netSalary), 0))], ['Confirmed paid', r2(payments.reduce((s, p) => s + num(p.amount), 0))], ['Still to confirm', r2(unpaid.reduce((s, x) => s + num(x.netSalary), 0))], ['Selected', chosenTotal]].map(([l, v]) => <div key={l} className={`${cardCls} p-3`}><p className="text-xs text-slate-400 uppercase">{l}</p><p className="text-xl font-bold">₹{fmtAmt(v)}</p></div>)}
+              </div>
+              {canWrite && unpaid.length > 0 && (
+                <div className={`${cardCls} p-4 space-y-3`}>
+                  <p className="text-sm text-slate-700">Tick who was paid, then confirm. A group becomes <b>one</b> bank debit of the total (match it to one bank statement line); “each separately” makes one voucher per person.</p>
+                  {sp.error && <div className="p-2 bg-red-50 border border-red-200 rounded text-red-600 text-sm">{sp.error}</div>}
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <Field label="Paid on"><input type="date" value={sp.paidOn} onChange={e => setSp({ ...sp, paidOn: e.target.value })} className={formInputCls} /></Field>
+                    <Field label="Paid from"><select value={sp.bankKey || banks[0]?.key || ''} onChange={e => setSp({ ...sp, bankKey: e.target.value })} className={formInputCls}>{banks.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}</select></Field>
+                    <Field label="UTR / batch reference"><input value={sp.ref} onChange={e => setSp({ ...sp, ref: e.target.value })} className={formInputCls} /></Field>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={btnPrimary} disabled={sp.saving || !chosen.length} onClick={() => confirmPaid(chosen, false)}>{sp.saving ? 'Saving…' : `Confirm payment done — ${chosen.length} selected (₹${fmtAmt(chosenTotal)})`}</button>
+                    <button className={btnGhost} disabled={sp.saving || chosen.length < 2} onClick={() => confirmPaid(chosen, true)}>Confirm each separately</button>
+                    <button className={btnGhost} onClick={() => setSel(Object.fromEntries(unpaid.map(x => [x.id, true])))}>Select all</button>
+                    <button className={btnGhost} onClick={() => setSel({})}>Clear</button>
+                  </div>
+                </div>
+              )}
+              <div className={`${cardCls} overflow-x-auto`}>
+                <table className="w-full text-sm"><thead className="bg-slate-50/80"><tr><Th>{''}</Th><Th>Employee</Th><Th right>Net pay</Th><Th>Status</Th><Th>Voucher</Th><Th>Paid on</Th><Th>Reference</Th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {slips.map(x => { const p = paidSlip[x.id]; return <tr key={x.id}><td className="px-3 py-2">{!p && canWrite && num(x.netSalary) > 0 && <input type="checkbox" checked={!!sel[x.id]} onChange={e => setSel({ ...sel, [x.id]: e.target.checked })} />}</td><td className="px-3 py-2 font-medium">{x.employeeName}</td><td className="px-3 py-2 text-right">{fmtAmt(x.netSalary)}</td><td className="px-3 py-2">{p ? <Badge color="bg-green-100 text-green-700">Paid</Badge> : <Badge color="bg-amber-100 text-amber-700">To confirm</Badge>}</td><td className="px-3 py-2">{p?.voucherNumber || ''}{p && (p.items || []).length > 1 ? ` (group of ${p.items.length})` : ''}</td><td className="px-3 py-2">{p?.paidOn || ''}</td><td className="px-3 py-2">{p?.ref || ''}</td></tr> })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-slate-500">Cancelling a payment voucher in the Day Book releases its employees so they can be confirmed again.</p>
             </>
           )}
         </>
