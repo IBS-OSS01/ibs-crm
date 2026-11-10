@@ -104,4 +104,9 @@ ok((await post('/v1/commit', { ops: [set('hr_benefit_payments', 'BONUS_2025_E1',
 ok((await post('/v1/list', { col: 'hr_benefit_payments' }, 'e1', 'e1@x.com')).status === 403, 'employee cannot read benefit payments')
 ok((await post('/v1/commit', { ops: [set('hr_benefit_payments', 'X', { amount: 1 })] }, 'm1')).status === 403, 'manager cannot write benefit payments')
 ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_benefit_payments', id: 'BONUS_2025_E1' }] }, 'admin1')).status === 403, 'benefit payments cannot be deleted')
+// exit / full & final records: HR staff only, never deleted
+ok((await post('/v1/commit', { ops: [set('hr_exits', 'X1', { employeeId: 'E1', status: 'notice' })] }, 'hr1')).status === 200, 'HR records an exit')
+ok((await post('/v1/list', { col: 'hr_exits' }, 'e1', 'e1@x.com')).status === 403, 'employee cannot read exit settlements')
+ok((await post('/v1/commit', { ops: [set('hr_exits', 'X2', { employeeId: 'E1' })] }, 'm1')).status === 403, 'manager cannot write exit settlements')
+ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_exits', id: 'X1' }] }, 'admin1')).status === 403, 'exit record cannot be deleted')
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)
