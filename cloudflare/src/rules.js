@@ -32,6 +32,7 @@ export const RULES = {
   hr_breaches: { read: A, create: A, update: A, delete: false },            // personal-data breach register (CERT-In / DPDP); incidents are never deleted
   hr_benefit_payments: { read: 'H', create: 'H', update: 'H', delete: false },      // gratuity / bonus payment record (HR > Compliance > Gratuity & Bonus); never deleted
   hr_statutory_filings: { read: 'H', create: 'H', update: 'H', delete: false },      // PF / ESI / PT / TDS filing record (HR > Compliance > Calendar); never deleted
+  hr_holidays: { read: P, create: 'H', update: 'H', delete: 'H' },     // company holiday list (HR > Leaves > Holidays); readable by every signed-in user
   hr_locations: adminWrites,             // office / site locations used to check attendance punches
   company_settings: adminWrites,
   finance_accounts: adminWrites,

@@ -15,6 +15,7 @@ import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
 import Locations from './pages/Locations.jsx'
 import Leaves from './pages/Leaves.jsx'
+import Holidays from './pages/Holidays.jsx'
 import Salary from './pages/Salary.jsx'
 import SalaryRevision from './pages/SalaryRevision.jsx'
 import Advances from './pages/Advances.jsx'
@@ -40,7 +41,7 @@ export default function HRApp() {
     { label: '📊 Dashboard', items: [t('Dashboard', '/hr', (p) => p === '/hr' || p === '/hr/')] },
     { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Import', '/hr/import')] },
     { label: '📅 Attendance', items: [t('My Attendance', '/hr/attendance', (p) => p.startsWith('/hr/attendance')), t('Team Attendance', '/hr/team-attendance'), t('Locations', '/hr/locations')] },
-    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves')] },
+    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays')] },
     { label: '💵 Payroll', items: [
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
       t('PF / ESIC', '/hr/statutory'), t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
@@ -87,6 +88,7 @@ export default function HRApp() {
           <Route path="/team-attendance"  element={<TeamAttendance />} />
           <Route path="/locations"        element={<Locations />} />
           <Route path="/leaves"           element={<Leaves />} />
+          <Route path="/holidays"         element={<Holidays />} />
           <Route path="/salary"           element={<Salary />} />
           <Route path="/salary-revision"  element={<SalaryRevision />} />
           <Route path="/statutory"        element={<Statutory />} />

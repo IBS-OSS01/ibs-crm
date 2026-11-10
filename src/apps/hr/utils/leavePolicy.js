@@ -9,12 +9,18 @@ export function daysBetween(from, to) {
   return d > 0 ? d : 1
 }
 
-// → { 'Casual Leave': { alloc, used, pending, balance }, ... } for one employee's leave rows in a calendar year
-export function leaveBalances(leaves, year = String(new Date().getFullYear())) {
+// → { 'Casual Leave': { alloc, used, pending, balance }, ... } for one employee's leave rows in a calendar year.
+// An employee brought over from greytHR carries an opening balance (emp.openingLeave: Privilege = Earned, Sick, as on a date);
+// then those two types start from that balance and only leave taken on/after that date is counted. greytHR gave no Casual leave.
+export function leaveBalances(leaves, year = String(new Date().getFullYear()), emp = null) {
   const out = {}
   for (const t of LEAVE_TYPES) out[t] = { alloc: LEAVE_ALLOC[t], used: 0, pending: 0, balance: LEAVE_ALLOC[t] }
+  const op = emp?.openingLeave
+  if (op) { out['Earned Leave'].alloc = Number(op.privilege) || 0; out['Sick Leave'].alloc = Number(op.sick) || 0; out['Casual Leave'].alloc = 0 }
   for (const l of leaves) {
-    if (!(l.fromDate || '').startsWith(year) || !out[l.type]) continue
+    if (!out[l.type]) continue
+    const counted = op && (l.type === 'Earned Leave' || l.type === 'Sick Leave') ? (l.fromDate || '') >= op.asOf : (l.fromDate || '').startsWith(year)
+    if (!counted) continue
     const d = Number(l.days) || 1
     if (l.status === 'approved') out[l.type].used += d
     else if (l.status === 'pending') out[l.type].pending += d

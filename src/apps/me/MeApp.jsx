@@ -93,7 +93,7 @@ function Overview({ emp, manager, go }) {
     rowsFor('hr_attendance', emp.id).then(setAtt).catch(() => {})
     rowsFor('hr_salary_slips', emp.id).then(setSlips).catch(() => {})
   }, [emp.id])
-  const bal = leaveBalances(leaves)
+  const bal = leaveBalances(leaves, undefined, emp)
   const mk = monthKey()
   const mAtt = att.filter(a => (a.date || '').startsWith(mk))
   const present = mAtt.filter(a => a.status === 'present').length + mAtt.filter(a => a.status === 'half-day').length * 0.5
@@ -171,7 +171,7 @@ function LeaveTab({ emp, user }) {
   const [f, setF] = useState({ type: LEAVE_TYPES[0], fromDate: today, toDate: today, reason: '' })
   const load = useCallback(() => rowsFor('hr_leaves', emp.id).then(r => setLeaves(r.sort((a, b) => String(b.fromDate).localeCompare(String(a.fromDate))))).catch(e => setErr(e.message)), [emp.id])
   useEffect(() => { load() }, [load])
-  const bal = leaveBalances(leaves)
+  const bal = leaveBalances(leaves, undefined, emp)
   const days = daysBetween(f.fromDate, f.toDate)
   const apply = async e => {
     e.preventDefault(); setErr('')
