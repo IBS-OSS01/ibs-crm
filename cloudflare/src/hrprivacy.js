@@ -6,11 +6,14 @@
 //     hr_leaves / hr_attendance / hr_expenses / hr_goals / hr_reviews : their own rows and those of people who report to them
 //     hr_employees : the whole directory is readable, but pay, bank, ID numbers, address and family details are
 //                    removed from every record except their own; only HR staff may change employee records.
+//   hr_consents / hr_dsr (DPDP consent + requests): read own only; created by the person themself; requests are answered by HR.
 //   A login is linked to an employee record by hr_employees.userId, or by the same e-mail address.
 export const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
 export const isHr = (ctx) => !!ctx?.provisioned && HR_STAFF.includes(ctx.role)
 
-const SELF_ONLY = new Set(['hr_salary_slips', 'hr_advances', 'hr_salary_revisions'])
+const SELF_ONLY = new Set(['hr_salary_slips', 'hr_advances', 'hr_salary_revisions', 'hr_consents', 'hr_dsr'])
+// DPDP: consent records and data-principal requests. Each person creates their own (never HR on their behalf); only HR changes a request afterwards.
+const SELF_CREATE = new Set(['hr_consents', 'hr_dsr'])
 const TEAM = new Set(['hr_leaves', 'hr_attendance', 'hr_expenses', 'hr_goals', 'hr_reviews'])
 export const isScoped = (col) => SELF_ONLY.has(col) || TEAM.has(col)
 
@@ -58,8 +61,9 @@ export async function visibleEmployees(col, ctx, env) {
 }
 
 // may this login write (create / update / delete) a row of `col` whose employeeId is in `ids`? Called per op by commit().
-export async function canWriteRow(col, ctx, env, ids) {
+export async function canWriteRow(col, ctx, env, ids, action) {
   if (isHr(ctx)) return true
+  if (SELF_CREATE.has(col)) return action === 'create' && !!ids[1] && (await scopeOf(ctx, env)).own.has(ids[1])
   if (col === 'hr_employees' || SELF_ONLY.has(col)) return false
   if (!TEAM.has(col)) return true
   const allowedIds = new Set(await visibleEmployees(col, ctx, env))

@@ -7,6 +7,7 @@ import EmployeeProfile from './pages/EmployeeProfile.jsx'
 import EmployeeImport from './pages/EmployeeImport.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import BreachRegister from './pages/BreachRegister.jsx'
+import PrivacyAdmin from './pages/PrivacyAdmin.jsx'
 import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
 import Locations from './pages/Locations.jsx'
@@ -19,6 +20,7 @@ import HRExpenses from './pages/Expenses.jsx'
 import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
 import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 
+const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
 const MANAGER_ROLES = ['admin','sales_manager','sales_director','project_manager','service_manager','solution_manager']
 
 export default function HRApp() {
@@ -28,37 +30,44 @@ export default function HRApp() {
   const role = userProfile?.role || ''
   const isManager = MANAGER_ROLES.includes(role)
 
-  const TABS = [
-    { label: '📊 Dashboard',     path: '/hr',               match: (p) => p === '/hr' || p === '/hr/' },
-    { label: '👤 Employees',     path: '/hr/employees',     match: (p) => p.startsWith('/hr/employees') },
-    { label: '📥 Import',        path: '/hr/import',        match: (p) => p.startsWith('/hr/import') },
-    { label: '📅 Attendance',    path: '/hr/attendance',    match: (p) => p.startsWith('/hr/attendance') },
-    { label: '👥 Team Attendance', path: '/hr/team-attendance', match: (p) => p.startsWith('/hr/team-attendance') },
-    { label: '📍 Locations',     path: '/hr/locations',     match: (p) => p.startsWith('/hr/locations') },
-    { label: '🏖️ Leaves',       path: '/hr/leaves',        match: (p) => p.startsWith('/hr/leaves') },
-    { label: '💵 Salary',          path: '/hr/salary',           match: (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision') },
-    { label: '📈 Salary Revision', path: '/hr/salary-revision',  match: (p) => p.startsWith('/hr/salary-revision') },
-    { label: '🏛️ PF / ESIC',          path: '/hr/statutory',        match: (p) => p.startsWith('/hr/statutory') },
-    { label: '💳 Advances',        path: '/hr/advances',         match: (p) => p.startsWith('/hr/advances') },
-    { label: '🧾 Expenses',        path: '/hr/expenses',         match: (p) => p.startsWith('/hr/expenses') },
-    { label: '✅ My Tasks',      path: '/hr/my-tasks',      match: (p) => p.startsWith('/hr/my-tasks') },
-    ...(role === 'admin' ? [{ label: '🛡️ Audit Log', path: '/hr/audit', match: (p) => p.startsWith('/hr/audit') },
-      { label: '🚨 Breaches', path: '/hr/breaches', match: (p) => p.startsWith('/hr/breaches') }] : []),
-    ...(isManager ? [{ label: '📊 Task Tracker', path: '/hr/task-tracker', match: (p) => p.startsWith('/hr/task-tracker') }] : []),
+  const isHrStaff = HR_STAFF.includes(role)
+  const t = (label, path, match) => ({ label, path, match: match || ((p) => p.startsWith(path)) })
+  // top bar = groups; a group with several pages gets a second row. Routes are unchanged.
+  const GROUPS = [
+    { label: '📊 Dashboard', items: [t('Dashboard', '/hr', (p) => p === '/hr' || p === '/hr/')] },
+    { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Import', '/hr/import')] },
+    { label: '📅 Attendance', items: [t('My Attendance', '/hr/attendance', (p) => p.startsWith('/hr/attendance')), t('Team Attendance', '/hr/team-attendance'), t('Locations', '/hr/locations')] },
+    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves')] },
+    { label: '💵 Payroll', items: [
+      t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
+      t('PF / ESIC', '/hr/statutory'), t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
+    { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
+    ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Privacy (DPDP)', '/hr/privacy'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches')] : [])] }] : []),
   ]
+  const group = GROUPS.find(g => g.items.some(i => i.match(location.pathname))) || GROUPS[0]
 
   return (
     <div className="h-full overflow-auto bg-slate-50 flex flex-col">
       <div className="flex gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0 overflow-x-auto">
-        {TABS.map(t => (
-          <button key={t.path} onClick={() => navigate(t.path)}
+        {GROUPS.map(g => (
+          <button key={g.label} onClick={() => navigate(g.items[0].path)}
             className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${
-              t.match(location.pathname) ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+              g === group ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}>
-            {t.label}
+            {g.label}
           </button>
         ))}
       </div>
+      {group.items.length > 1 && (
+        <div className="flex gap-2 px-4 py-2 bg-slate-100 border-b border-slate-200 flex-shrink-0 overflow-x-auto">
+          {group.items.map(i => (
+            <button key={i.path} onClick={() => navigate(i.path)}
+              className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${i.match(location.pathname) ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}>
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="app-main flex-1 overflow-auto">
         <Routes>
           <Route path="/"             element={<HRDashboard />} />
@@ -67,6 +76,7 @@ export default function HRApp() {
           <Route path="/import"           element={<EmployeeImport />} />
           <Route path="/audit"            element={<AuditLog />} />
           <Route path="/breaches"         element={<BreachRegister />} />
+          <Route path="/privacy"          element={<PrivacyAdmin />} />
           <Route path="/attendance"       element={<Attendance />} />
           <Route path="/team-attendance"  element={<TeamAttendance />} />
           <Route path="/locations"        element={<Locations />} />

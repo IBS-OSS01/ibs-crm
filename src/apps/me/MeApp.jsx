@@ -3,6 +3,7 @@ import { collection, getDocs, getDoc, addDoc, updateDoc, doc, query, where } fro
 import { db } from '../../lib/firebase-config'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { computeStatutory, mergeStatutory } from '../hr/utils/statutory.js'
+import MyPrivacy, { ConsentGate, useConsent } from '../hr/privacy/MyPrivacy.jsx'
 import { LEAVE_TYPES, daysBetween, leaveBalances } from '../hr/utils/leavePolicy.js'
 
 // My Space - the employee's own view: profile, compensation, leave, attendance, payslips, performance.
@@ -10,7 +11,7 @@ import { LEAVE_TYPES, daysBetween, leaveBalances } from '../hr/utils/leavePolicy
 
 const TABS = [
   ['overview', '🏠 Overview'], ['comp', '💰 Compensation'], ['leave', '🏖️ Leave'],
-  ['attendance', '📅 Attendance'], ['payslips', '🧾 Payslips'], ['performance', '🎯 Performance'],
+  ['attendance', '📅 Attendance'], ['payslips', '🧾 Payslips'], ['performance', '🎯 Performance'], ['privacy', '🔒 Privacy'],
 ]
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
 const fmtDate = d => { try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } catch { return d || '—' } }
@@ -26,8 +27,7 @@ async function rowsFor(col, empId) {
 
 export default function MeApp() {
   const { user, userProfile } = useAuth()
-  const [tab, setTab] = useState('overview')
-  const [emp, setEmp] = useState(undefined)   // undefined = loading, null = not linked
+  const [emp, setEmp] = useState(undefined)  // undefined = loading, null = not linked
   const [manager, setManager] = useState('')
 
   useEffect(() => {
@@ -54,6 +54,15 @@ export default function MeApp() {
     </div></div>
   )
 
+  return <MeLinked emp={emp} manager={manager} user={user} />
+}
+
+// own component so the consent hook only runs once we know which employee this is
+function MeLinked({ emp, manager, user }) {
+  const [tab, setTab] = useState('overview')
+  const c = useConsent(emp.id)
+  if (c.accepted === undefined) return <div className="p-6 text-slate-400">Loading…</div>
+  if (c.accepted === false) return <ConsentGate c={c} />          // DPDP: must see the current privacy notice before using My Space
   return (
     <div className="h-full overflow-auto bg-slate-50 flex flex-col">
       <div className="flex gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0 overflow-x-auto scrollbar-hide">
@@ -69,6 +78,7 @@ export default function MeApp() {
         {tab === 'attendance' && <AttendanceTab emp={emp} />}
         {tab === 'payslips' && <Payslips emp={emp} />}
         {tab === 'performance' && <Performance emp={emp} user={user} manager={manager} />}
+        {tab === 'privacy' && <MyPrivacy emp={emp} c={c} />}
       </div>
     </div>
   )

@@ -27,6 +27,8 @@ export const RULES = {
   hr_salary_revisions: adminWrites,
   hr_goals: open, hr_reviews: open,            // My Space > Performance (goals set by employee/manager, review ratings)
   hr_audit_log: { read: A, create: false, update: false, delete: false },   // written only by the Worker itself (hrprivacy.js)
+  hr_consents: { read: P, create: P, update: false, delete: false },      // DPDP notice acceptances; append-only, row-level privacy in hrprivacy.js
+  hr_dsr: { read: P, create: P, update: P, delete: false },               // DPDP data-principal requests (access / correction / erasure / grievance); only HR may update
   hr_breaches: { read: A, create: A, update: A, delete: false },            // personal-data breach register (CERT-In / DPDP); incidents are never deleted
   hr_locations: adminWrites,             // office / site locations used to check attendance punches
   company_settings: adminWrites,

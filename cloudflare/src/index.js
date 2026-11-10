@@ -173,7 +173,14 @@ async function commit(body, ctx, env) {
       let data = null
       try { data = applyOp(cur.data, o, now) } catch (e) { if (e instanceof WriteError) throw new HttpError(e.code === 'not-found' ? 404 : 400, e.code, e.message); throw e }
       need(allowed(o.col, action, ctx, { changedKeys: changedKeys(cur.data, data) }), 403, 'permission-denied', `Not allowed to ${action} in ${o.col}`)
-      if (o.col.startsWith('hr_') && !isHr(ctx)) need(await canWriteRow(o.col, ctx, env, [cur.data?.employeeId, data?.employeeId]), 403, 'permission-denied', `Not allowed to ${action} this record in ${o.col}`)
+      if (o.col === 'hr_consents') {          // consent must come from the person themself (HR cannot record it for them); time and login are set here, not by the browser
+        need((await scopeOf(ctx, env)).own.has(data?.employeeId), 403, 'permission-denied', 'Consent can only be given by the person it is about')
+        data.acceptedAt = now; data.uid = ctx.uid
+      } else if (o.col === 'hr_dsr' && action === 'create') {
+        need((await scopeOf(ctx, env)).own.has(data?.employeeId), 403, 'permission-denied', 'Requests can only be raised by the person they are about')
+        data.status = 'open'; data.createdAt = now; data.uid = ctx.uid
+      }
+      if (o.col.startsWith('hr_') && !isHr(ctx)) need(await canWriteRow(o.col, ctx, env, [cur.data?.employeeId, data?.employeeId], action), 403, 'permission-denied', `Not allowed to ${action} this record in ${o.col}`)
       if (o.col.startsWith('hr_')) audit.push({ action, col: o.col, id: o.id, keys: o.t === 'delete' ? [] : Object.keys(o.data || {}).slice(0, 40), emp: data?.employeeId || cur.data?.employeeId || null })
       if (o.t === 'delete') {
         stmts.push(env.DB.prepare('DELETE FROM docs WHERE col = ? AND id = ?').bind(o.col, o.id))
