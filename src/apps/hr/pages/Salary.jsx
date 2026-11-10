@@ -228,6 +228,7 @@ export default function Salary() {
                       ) : (
                         <>
                           <button onClick={async () => { try { const { downloadPayslip } = await import('../utils/payslipPdf.js'); await downloadPayslip(slip, employees.find(e => e.id === slip.employeeId) || {}) } catch (e) { console.error(e); setError('Could not build the payslip PDF.') } }} className="text-slate-600 hover:text-slate-800 font-medium text-xs">⬇ PDF</button>
+                          <button onClick={async () => { try { const { downloadTaxStatement } = await import('../utils/taxStatementPdf.js'); await downloadTaxStatement(slip, employees.find(e => e.id === slip.employeeId) || {}) } catch (e) { console.error(e); setError('Could not build the tax statement.') } }} className="text-slate-600 hover:text-slate-800 font-medium text-xs" title="Salary and tax statement for this financial year">⬇ Tax</button>
                           {!slip.breakdownIncomplete && <button onClick={() => openEdit(slip)} className="text-blue-600 hover:text-blue-700 font-medium text-xs">✏️ Edit</button>}
                           {slip.status !== 'paid' && (
                             <button onClick={() => markPaid(slip)} className="text-green-600 hover:text-green-700 font-medium text-xs">✔ Mark Paid</button>

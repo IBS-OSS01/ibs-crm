@@ -275,6 +275,7 @@ function Payslips({ emp }) {
               {s.paidOn && <p className="text-xs text-slate-400 mt-1">Paid on {fmtDate(s.paidOn)}</p>}
               <button onClick={() => window.print()} className="mt-2 text-xs text-blue-600 hover:underline">🖨 Print</button>
               <button onClick={async () => { try { const { downloadPayslip } = await import('../hr/utils/payslipPdf.js'); await downloadPayslip(s, emp) } catch (e) { console.error(e) } }} className="mt-2 ml-3 text-xs text-blue-600 hover:underline">⬇ Download PDF</button>
+              <button onClick={async () => { try { const { downloadTaxStatement } = await import('../hr/utils/taxStatementPdf.js'); await downloadTaxStatement(s, emp) } catch (e) { console.error(e) } }} className="mt-2 ml-3 text-xs text-blue-600 hover:underline">⬇ Tax statement (FY)</button>
             </div>)}
         </div>))}
     </div>
