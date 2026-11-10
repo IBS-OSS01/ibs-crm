@@ -212,7 +212,7 @@ export default function EmployeeProfile() {
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
               activeSection === s.id ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'
             }`}>
-            {s.icon} {s.label.replace(/^S+s/, '')}
+            {s.icon} {s.label.split(' ').slice(1).join(' ')}
           </button>
         ))}
       </div>
