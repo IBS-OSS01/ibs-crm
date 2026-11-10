@@ -1,3 +1,4 @@
+import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs, addDoc, doc, updateDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -35,11 +36,11 @@ export default function Leaves() {
       ])
       const emps = []; empSnap.forEach(d => emps.push({ id: d.id, ...d.data() }))
       emps.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-      setEmployees(emps.filter(e => e.active !== false))
+      setEmployees(emps.filter(e => e.active !== false && isUipl(e)))
 
       const lv = []; leaveSnap.forEach(d => lv.push({ id: d.id, ...d.data() }))
       lv.sort((a, b) => (b.fromDate || '').localeCompare(a.fromDate || ''))
-      setLeaves(lv)
+      setLeaves(lv.filter(l => !emps.some(e => e.id === l.employeeId && !isUipl(e))))
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
   }

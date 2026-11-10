@@ -1,3 +1,4 @@
+import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -21,10 +22,10 @@ export default function HRDashboard() {
           getDocs(collection(db, 'hr_salary_slips')),
         ])
         const toArr = snap => { const a = []; snap.forEach(d => a.push({ id: d.id, ...d.data() })); return a }
-        setEmployees(toArr(empSnap))
-        setLeaves(toArr(leaveSnap))
-        setAdvances(toArr(advSnap))
-        setSlips(toArr(slipSnap))
+        const all = toArr(empSnap); const ext = new Set(all.filter(e => !isUipl(e)).map(e => e.id)); setEmployees(all.filter(isUipl))
+        setLeaves(toArr(leaveSnap).filter(l => !ext.has(l.employeeId)))
+        setAdvances(toArr(advSnap).filter(a => !ext.has(a.employeeId)))
+        setSlips(toArr(slipSnap).filter(s => !ext.has(s.employeeId)))
       } catch (err) { console.error(err) }
       finally { setLoading(false) }
     }

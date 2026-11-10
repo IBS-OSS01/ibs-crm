@@ -1,3 +1,4 @@
+import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs, writeBatch, doc, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -33,7 +34,7 @@ export default function Attendance() {
   useEffect(() => {
     getDocs(collection(db, 'hr_employees')).then(snap => {
       const data = []
-      snap.forEach(d => data.push({ id: d.id, name: d.data().name || d.id, active: d.data().active !== false }))
+      snap.forEach(d => { if (isUipl(d.data())) data.push({ id: d.id, name: d.data().name || d.id, active: d.data().active !== false }) })
       data.sort((a, b) => a.name.localeCompare(b.name))
       const activeEmps = data.filter(e => e.active)
       setEmployees(activeEmps)

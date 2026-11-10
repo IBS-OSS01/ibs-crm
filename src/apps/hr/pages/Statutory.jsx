@@ -1,5 +1,6 @@
 // HR → PF / ESIC: what was deducted and contributed for a month, plus the two files the portals want
 // (EPFO ECR text file and the ESIC monthly contribution sheet).
+import { isUipl } from '../utils/org.js'
 import React, { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDoc, getDocs, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -13,8 +14,9 @@ export default function Statutory() {
   const d = new Date()
   const [year, setYear] = useState(d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear())
   const [month, setMonth] = useState(d.getMonth() === 0 ? 11 : d.getMonth() - 1)
-  const [slips, setSlips] = useState([])
+  const [allSlips, setSlips] = useState([])
   const [employees, setEmployees] = useState({})
+  const slips = useMemo(() => allSlips.filter(x => isUipl(employees[x.employeeId])), [allSlips, employees])      // contractors from other organisations are outside PF / ESIC
   const [s, setS] = useState(mergeStatutory())
   const [loading, setLoading] = useState(true)
   const ym = `${year}-${String(month + 1).padStart(2, '0')}`

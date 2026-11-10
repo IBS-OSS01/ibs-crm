@@ -3,6 +3,7 @@
  * Collection: hr_salary_revisions
  * Adding a revision also updates employee's current salary in hr_employees.
  */
+import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect, useMemo } from 'react'
 import { collection, getDocs, addDoc, doc, updateDoc, query, orderBy } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -47,7 +48,7 @@ export default function SalaryRevision() {
       const emps = []
       empSnap.forEach(d => emps.push({ id: d.id, ...d.data() }))
       emps.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-      setEmployees(emps)
+      setEmployees(emps.filter(isUipl))
 
       const revs = []
       revSnap.forEach(d => revs.push({ id: d.id, ...d.data() }))

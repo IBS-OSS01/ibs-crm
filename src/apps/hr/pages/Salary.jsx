@@ -1,3 +1,4 @@
+import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where } from '../../../lib/cachedFirestore'
 import { computeStatutory, mergeStatutory } from '../utils/statutory.js'
@@ -30,7 +31,7 @@ export default function Salary() {
   useEffect(() => {
     getDocs(collection(db, 'hr_employees')).then(snap => {
       const data = []; snap.forEach(d => data.push({ id: d.id, ...d.data() }))
-      setEmployees(data.filter(e => e.active !== false))
+      setEmployees(data.filter(e => e.active !== false && isUipl(e)))
     })
     getDoc(doc(db, 'company_settings', 'UIPL')).then(d => setStatutory(mergeStatutory(d.exists() ? d.data().statutory : null))).catch(() => {})
     getDocs(collection(db, 'hr_advances')).then(snap => {
