@@ -109,4 +109,8 @@ ok((await post('/v1/commit', { ops: [set('hr_exits', 'X1', { employeeId: 'E1', s
 ok((await post('/v1/list', { col: 'hr_exits' }, 'e1', 'e1@x.com')).status === 403, 'employee cannot read exit settlements')
 ok((await post('/v1/commit', { ops: [set('hr_exits', 'X2', { employeeId: 'E1' })] }, 'm1')).status === 403, 'manager cannot write exit settlements')
 ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_exits', id: 'X1' }] }, 'admin1')).status === 403, 'exit record cannot be deleted')
+// onboarding checklist: HR staff only, never deleted
+ok((await post('/v1/commit', { ops: [set('hr_onboarding', 'E1', { employeeId: 'E1', manual: { offer: true } })] }, 'hr1')).status === 200, 'HR saves an onboarding checklist')
+ok((await post('/v1/list', { col: 'hr_onboarding' }, 'e1', 'e1@x.com')).status === 403, 'employee cannot read onboarding records')
+ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_onboarding', id: 'E1' }] }, 'admin1')).status === 403, 'onboarding record cannot be deleted')
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)
