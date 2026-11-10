@@ -1,8 +1,8 @@
 // Employee side of the DPDP workflow: accept the privacy notice (gate), see consent history, raise and track data-principal requests.
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { collection, getDocs, setDoc, addDoc, doc, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
-import { loadNotice, consentId } from './notice.js'
+import { loadNotice, consentId, LOGIN_ACK_KEY } from './notice.js'
 
 const card = 'bg-white rounded-2xl shadow-card border border-slate-200/70 p-4 sm:p-5'
 export const KINDS = { access: 'See my data', correction: 'Correct my data', erasure: 'Erase my data', nominate: 'Nominate someone to act for me', grievance: 'Grievance / complaint' }
@@ -37,6 +37,19 @@ export function useConsent(empId) {
     catch (e) { setErr(e.message || 'Could not save') } finally { setBusy(false) }
   }
   const accepted = notice && hist ? hist.some(h => h.noticeVersion === notice.version) : undefined
+  // The employee ticked "I agree to the privacy notice" on the sign-in screen: record that as their acceptance once,
+  // so My Space does not ask again. The flag is single-use; a new notice version still raises the gate.
+  const auto = useRef(false)
+  useEffect(() => {
+    if (accepted !== false || auto.current) return
+    let flagged = false
+    try { flagged = !!localStorage.getItem(LOGIN_ACK_KEY) } catch { /* no storage: fall back to the gate */ }
+    if (!flagged) return
+    auto.current = true
+    try { localStorage.removeItem(LOGIN_ACK_KEY) } catch { /* ignore */ }
+    accept()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accepted])
   return { notice, hist, accepted, accept, busy, err }
 }
 

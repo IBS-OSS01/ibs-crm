@@ -6,6 +6,7 @@ import Layout from './components/layout/Layout.jsx'
 import SecurityGate from './security/SecurityGate.jsx'
 import IBSLogo from './components/common/IBSLogo.jsx'
 import PublicTaskView from './pages/PublicTaskView.jsx'
+import PrivacyNoticePage from './pages/PrivacyNoticePage.jsx'
 
 function ProtectedRoute() {
   const { user, loading } = useAuth()
@@ -37,6 +38,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/task-view/:token" element={<PublicTaskView />} />
+          <Route path="/privacy-notice" element={<PrivacyNoticePage />} />
           <Route path="/*" element={<ProtectedRoute />} />
         </Routes>
       </Router>

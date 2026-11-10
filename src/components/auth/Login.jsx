@@ -5,6 +5,7 @@ import { auth } from '../../lib/firebase-config'
 import { useAuth } from '../../context/AuthContext'
 import { APP_VERSION_LABEL } from '../../version'
 import IBSLogo from '../common/IBSLogo'
+import { LOGIN_ACK_KEY } from '../../apps/hr/privacy/notice.js'
 
 const inp = `
   w-full px-4 py-3 rounded-xl text-white placeholder-slate-500
@@ -18,6 +19,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError]       = useState('')
   const [loading, setLoading]   = useState(false)
+  const [agree, setAgree]       = useState(false)
   const [resetMode, setResetMode]       = useState(false)
   const [resetEmail, setResetEmail]     = useState('')
   const [resetSending, setResetSending] = useState(false)
@@ -36,6 +38,8 @@ export default function Login() {
     setLoading(true)
     try {
       await signInWithEmailAndPassword(auth, email, password)
+      // the ticked box is the person's acceptance of the privacy notice; My Space records it once
+      try { localStorage.setItem(LOGIN_ACK_KEY, new Date().toISOString()) } catch { /* the My Space gate still asks */ }
       // the effect above navigates once the user + profile are loaded
     } catch {
       setError('Invalid email or password.')
@@ -143,8 +147,17 @@ export default function Login() {
                 />
               </div>
 
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', color: '#94a3b8', lineHeight: 1.5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} required style={{ marginTop: '3px' }} />
+                <span>
+                  I have read and agree to the{' '}
+                  <a href="/privacy-notice" target="_blank" rel="noopener noreferrer" style={{ color: '#a5b4fc', textDecoration: 'underline' }}>privacy notice</a>
+                  {' '}on how my personal data is used.
+                </span>
+              </label>
+
               <button
-                type="submit" disabled={loading}
+                type="submit" disabled={loading || !agree}
                 style={{
                   marginTop: '4px', padding: '13px',
                   background: loading ? '#1e3a8a' : 'linear-gradient(135deg, #4F46E5, #7C3AED)',

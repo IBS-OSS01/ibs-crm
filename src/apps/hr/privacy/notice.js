@@ -25,4 +25,6 @@ export async function loadNotice() {
   } catch (e) { console.error(e) }
   return DEFAULT_NOTICE
 }
-export const consentId = (empId, version) => `${empId}_v${version}`
+// Set by the sign-in screen when the person ticks "I agree to the privacy notice"; consumed once by useConsent.
+export const LOGIN_ACK_KEY = 'ibs_privacy_ack_at_login'
+export const consentId =(empId, version) => `${empId}_v${version}`
