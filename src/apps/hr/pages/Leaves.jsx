@@ -5,6 +5,7 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
 import { LEAVE_TYPES, LEAVE_ALLOC, daysBetween, leaveBalances } from '../utils/leavePolicy.js'
+import { useLeaveSchemes } from '../utils/useLeaveSchemes.js'
 const STATUS_COLORS = {
   pending:  'bg-amber-100 text-amber-700',
   approved: 'bg-green-100 text-green-700',
@@ -13,6 +14,7 @@ const STATUS_COLORS = {
 }
 
 export default function Leaves() {
+  const schemes = useLeaveSchemes()
   const { user, userProfile } = useAuth()
   const isAdmin = userProfile?.role === 'admin'
 
@@ -152,7 +154,7 @@ export default function Leaves() {
                 Duration: {daysBetween(form.fromDate, form.toDate)} day(s)
                 {form.employeeId && (
                   <span className="ml-3 text-slate-500">
-                    {(() => { const b = leaveBalances(leaves.filter(l => l.employeeId === form.employeeId), currentYear, employees.find(x => x.id === form.employeeId))[form.type]; return b ? `Used ${b.used} / ${b.alloc} ${form.type}` : '' })()}
+                    {(() => { const b = leaveBalances(leaves.filter(l => l.employeeId === form.employeeId), currentYear, employees.find(x => x.id === form.employeeId), schemes)[form.type]; return b ? `Used ${b.used} / ${b.alloc} ${form.type}` : '' })()}
                   </span>
                 )}
               </div>
@@ -193,7 +195,7 @@ export default function Leaves() {
                   <tr key={e.id}>
                     <td className="px-4 py-2 font-medium text-slate-800">{e.name}</td>
                     {LEAVE_TYPES.filter(t => t !== 'Unpaid Leave').map(t => {
-                      const b = leaveBalances(leaves.filter(l => l.employeeId === e.id), currentYear, e)[t]
+                      const b = leaveBalances(leaves.filter(l => l.employeeId === e.id), currentYear, e, schemes)[t]
                       const used = b.used
                       const alloc = b.alloc
                       const over = used > alloc

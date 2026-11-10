@@ -12,9 +12,18 @@ export function daysBetween(from, to) {
 // → { 'Casual Leave': { alloc, used, pending, balance }, ... } for one employee's leave rows in a calendar year.
 // An employee brought over from greytHR carries an opening balance (emp.openingLeave: Privilege = Earned, Sick, as on a date);
 // then those two types start from that balance and only leave taken on/after that date is counted. greytHR gave no Casual leave.
-export function leaveBalances(leaves, year = String(new Date().getFullYear()), emp = null) {
+// Leave schemes (company_settings/leave_schemes: { schemes: { Name: { 'Casual Leave': 12, ... } } }): an employee with emp.leaveScheme set
+// to a scheme's name gets that yearly allocation instead of the default. Missing types in a scheme fall back to the default.
+export const allocFor = (emp, schemes) => {
+  const sc = emp?.leaveScheme && schemes?.[emp.leaveScheme]
+  const out = { ...LEAVE_ALLOC }
+  if (sc) for (const t of LEAVE_TYPES) if (t !== 'Unpaid Leave' && sc[t] !== undefined && sc[t] !== '' && Number.isFinite(Number(sc[t]))) out[t] = Number(sc[t])
+  return out
+}
+export function leaveBalances(leaves, year = String(new Date().getFullYear()), emp = null, schemes = null) {
   const out = {}
-  for (const t of LEAVE_TYPES) out[t] = { alloc: LEAVE_ALLOC[t], used: 0, pending: 0, balance: LEAVE_ALLOC[t] }
+  const A = allocFor(emp, schemes)
+  for (const t of LEAVE_TYPES) out[t] = { alloc: A[t], used: 0, pending: 0, balance: A[t] }
   const op = emp?.openingLeave
   if (op) { out['Earned Leave'].alloc = Number(op.privilege) || 0; out['Sick Leave'].alloc = Number(op.sick) || 0; out['Casual Leave'].alloc = 0 }
   for (const l of leaves) {

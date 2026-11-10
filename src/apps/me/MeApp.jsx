@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { computeStatutory, mergeStatutory } from '../hr/utils/statutory.js'
 import MyPrivacy, { ConsentGate, useConsent } from '../hr/privacy/MyPrivacy.jsx'
 import { LEAVE_TYPES, daysBetween, leaveBalances } from '../hr/utils/leavePolicy.js'
+import { useLeaveSchemes } from '../hr/utils/useLeaveSchemes.js'
 
 // My Space - the employee's own view: profile, compensation, leave, attendance, payslips, performance.
 // Thin first version; reads the same hr_* collections HR uses (rows filtered to this employee).
@@ -93,7 +94,8 @@ function Overview({ emp, manager, go }) {
     rowsFor('hr_attendance', emp.id).then(setAtt).catch(() => {})
     rowsFor('hr_salary_slips', emp.id).then(setSlips).catch(() => {})
   }, [emp.id])
-  const bal = leaveBalances(leaves, undefined, emp)
+  const schemes = useLeaveSchemes()
+  const bal = leaveBalances(leaves, undefined, emp, schemes)
   const mk = monthKey()
   const mAtt = att.filter(a => (a.date || '').startsWith(mk))
   const present = mAtt.filter(a => a.status === 'present').length + mAtt.filter(a => a.status === 'half-day').length * 0.5
@@ -171,7 +173,8 @@ function LeaveTab({ emp, user }) {
   const [f, setF] = useState({ type: LEAVE_TYPES[0], fromDate: today, toDate: today, reason: '' })
   const load = useCallback(() => rowsFor('hr_leaves', emp.id).then(r => setLeaves(r.sort((a, b) => String(b.fromDate).localeCompare(String(a.fromDate))))).catch(e => setErr(e.message)), [emp.id])
   useEffect(() => { load() }, [load])
-  const bal = leaveBalances(leaves, undefined, emp)
+  const schemes = useLeaveSchemes()
+  const bal = leaveBalances(leaves, undefined, emp, schemes)
   const days = daysBetween(f.fromDate, f.toDate)
   const apply = async e => {
     e.preventDefault(); setErr('')

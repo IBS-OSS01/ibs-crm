@@ -43,3 +43,46 @@ export function statusOf(o, filing, today = new Date().toISOString().slice(0, 10
   return days <= 7 ? 'soon' : 'pending'
 }
 export const currentFy = (d = new Date()) => (d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1)
+
+// What payroll says is payable for a monthly obligation (key like PF_2026-10), from that month's salary slips.
+// PF = employee + employer EPF + EPS + EDLI (the 0.5% admin charge is not included, so PF can be a little higher on the challan).
+// ESIC = employee + employer share. PT and TDS are the amounts deducted. Slips imported from greytHR only carry PF and TDS references.
+const n = (v) => Number(v) || 0
+export function payableFor(key, slips) {
+  const [kind, month] = String(key).split('_')
+  if (!['PF', 'ESIC', 'PT', 'TDS'].includes(kind) || !/^\d{4}-\d{2}$/.test(month || '')) return null
+  const ms = slips.filter(s => s.month === month)
+  if (!ms.length) return null
+  const sum = (f) => Math.round(ms.reduce((t, s) => t + f(s), 0) * 100) / 100
+  const amount = kind === 'PF' ? sum(s => n(s.pfEmployee || s.greythrReference?.pf) + n(s.pfEmployerEpf) + n(s.pfEmployerEps) + n(s.pfEdli))
+    : kind === 'ESIC' ? sum(s => n(s.esicEmployee) + n(s.esicEmployer))
+    : kind === 'PT' ? sum(s => n(s.ptEmployee))
+    : sum(s => n(s.tdsEmployee || s.greythrReference?.tds))
+  return { amount, employees: ms.length }
+}
+// difference between what was paid and what payroll says: 'ok' | 'short' | 'excess' (PF tolerance covers the admin charge)
+export function reconcile(kind, paid, expected) {
+  if (paid == null || expected == null) return null
+  const diff = Math.round((n(paid) - n(expected)) * 100) / 100
+  const tol = kind === 'PF' ? Math.max(600, n(expected) * 0.02) : 1
+  return { diff, state: diff < -1 ? 'short' : diff > tol ? 'excess' : 'ok' }
+}
+
+// 24Q working for one quarter (key TDSQ_<fy>-Q<n>): per employee, salary and TDS deducted in the quarter's three months, and the total
+// deposited per the TDS challans recorded for those months. Use it to prepare / check the 24Q return; it is not the return itself.
+export function quarterMonths(fy, q) { const start = [4, 7, 10, 1][q - 1]; return [0, 1, 2].map(i => { const m = start + i; const y = m >= 4 ? fy : fy + 1; return `${y}-${String(m).padStart(2, '0')}` }) }
+export function quarter24Q(fy, q, slips, emps, filings) {
+  const months = quarterMonths(fy, q)
+  const byEmp = new Map()
+  for (const s of slips) {
+    if (!months.includes(s.month)) continue
+    const r = byEmp.get(s.employeeId) || { gross: 0, tds: 0, months: 0 }
+    r.gross += n(s.breakdownIncomplete ? Math.max(n(s.baseSalary), n(emps.find(e => e.id === s.employeeId)?.salary)) : s.baseSalary); r.tds += n(s.tdsEmployee || s.greythrReference?.tds); r.months += 1
+    byEmp.set(s.employeeId, r)
+  }
+  const rows = [...byEmp.entries()].map(([id, r]) => { const e = emps.find(x => x.id === id) || {}; return { id, name: e.name || id, pan: e.panNumber || e.pan || '', ...r } }).sort((a, b) => a.name.localeCompare(b.name))
+  const deducted = Math.round(rows.reduce((t, r) => t + r.tds, 0) * 100) / 100
+  const deposited = months.reduce((t, m) => t + n(filings[`TDS_${m}`]?.amount), 0)
+  const challans = months.map(m => filings[`TDS_${m}`]).filter(Boolean).map(f => ({ month: f.period, ref: f.ref, on: f.filedOn, amount: n(f.amount) }))
+  return { months, rows, deducted, deposited, short: Math.round((deducted - deposited) * 100) / 100, challans, noPan: rows.filter(r => r.tds > 0 && !r.pan).length }
+}

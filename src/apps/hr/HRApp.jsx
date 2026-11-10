@@ -17,6 +17,8 @@ import Locations from './pages/Locations.jsx'
 import Leaves from './pages/Leaves.jsx'
 import Holidays from './pages/Holidays.jsx'
 import Maternity from './pages/Maternity.jsx'
+import LeaveSchemes from './pages/LeaveSchemes.jsx'
+import OrgChart from './pages/OrgChart.jsx'
 import Exits from './pages/Exits.jsx'
 import Posh from './pages/Posh.jsx'
 import Salary from './pages/Salary.jsx'
@@ -42,9 +44,9 @@ export default function HRApp() {
   // top bar = groups; a group with several pages gets a second row. Routes are unchanged.
   const GROUPS = [
     { label: '📊 Dashboard', items: [t('Dashboard', '/hr', (p) => p === '/hr' || p === '/hr/')] },
-    { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Import', '/hr/import')] },
+    { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Org Structure', '/hr/org'), t('Import', '/hr/import')] },
     { label: '📅 Attendance', items: [t('My Attendance', '/hr/attendance', (p) => p.startsWith('/hr/attendance')), t('Team Attendance', '/hr/team-attendance'), t('Locations', '/hr/locations')] },
-    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits')] : [])] },
+    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits'), t('Leave Schemes', '/hr/leave-schemes')] : [])] },
     { label: '💵 Payroll', items: [
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
       t('PF / ESIC', '/hr/statutory'), t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
@@ -95,6 +97,8 @@ export default function HRApp() {
           <Route path="/maternity"        element={<Maternity />} />
           <Route path="/posh"             element={<Posh />} />
           <Route path="/exits"            element={<Exits />} />
+          <Route path="/leave-schemes"    element={<LeaveSchemes />} />
+          <Route path="/org"              element={<OrgChart />} />
           <Route path="/salary"           element={<Salary />} />
           <Route path="/salary-revision"  element={<SalaryRevision />} />
           <Route path="/statutory"        element={<Statutory />} />
