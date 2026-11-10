@@ -41,7 +41,7 @@ export default function Payroll() {
   const slips = useMemo(() => (raw?.hrSlips || []).filter(x => x.month === month && isUipl(empById[x.employeeId])), [raw, month, company, empById])   // UIPL is the employer of everyone, including staff who serve Wayzim
   const t = useMemo(() => payrollTotals(slips, S), [slips, S])
   const centres = useMemo(() => (raw?.costCentres || []).filter(c => c.active !== false && c.code && c.name !== c.id.replace(/^proj_/, '')), [raw])   // skip empty project records
-  const byProject = useMemo(() => payrollByProject(slips, empById, t.pfAdmin), [slips, empById, t.pfAdmin])
+  const byProject = useMemo(() => payrollByProject(slips, empById, t.pfAdmin).map(b => ({ ...b, eor: !!centres.find(c => c.id === b.costCentreId)?.eor })), [slips, empById, t.pfAdmin, centres])
   const setProject = async (empId, costCentreId) => {          // remembered on the employee, so next month starts from it
     try { await updateDoc(doc(db, 'hr_employees', empId), { projectCostCentreId: costCentreId || '' }); invalidateFinanceCache(); reload() } catch (e) { setMsg('Could not save the project: ' + e.message) }
   }

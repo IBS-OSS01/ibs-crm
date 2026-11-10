@@ -62,14 +62,26 @@ export const pfAdminCharge = (slips, s) => {
 }
 
 // Month totals from salary slips — what a payroll journal needs.
+// What a slip means for the books. Slips calculated here carry every figure; slips imported from greytHR keep only the basic in baseSalary, with PF / TDS / reimbursements
+// in greythrReference and one lump of deductions - so gross is net pay plus everything deducted, and PF / TDS are lifted out of the lump.
+export function slipFigures(x) {
+  const ref = x.greythrReference
+  if (!ref) return { gross: num(x.baseSalary), pf: num(x.pfEmployee), tds: num(x.tdsEmployee), other: num(x.deductions) }
+  const pf = num(x.pfEmployee) || num(ref.pf), tds = num(x.tdsEmployee) || num(ref.tds)
+  const deducted = num(x.deductions) + num(x.esicEmployee) + num(x.ptEmployee) + num(x.advancesDeducted) + (num(x.pfEmployee) ? num(x.pfEmployee) : 0) + (num(x.tdsEmployee) ? num(x.tdsEmployee) : 0)
+  const other = Math.max(0, num(x.deductions) - (num(x.pfEmployee) ? 0 : pf) - (num(x.tdsEmployee) ? 0 : tds))
+  return { gross: num(x.netSalary) + deducted, pf, tds, other }
+}
+
 export function payrollTotals(slips, s) {
   const sum = (f) => slips.reduce((t, x) => t + num(x[f]), 0)
-  const gross = sum('baseSalary')
-  const pfEmployee = sum('pfEmployee'), eps = sum('pfEmployerEps'), epf = sum('pfEmployerEpf'), edli = sum('pfEdli')
+  const fig = slips.map(slipFigures), figSum = (k) => fig.reduce((t, f) => t + f[k], 0)
+  const gross = figSum('gross')
+  const pfEmployee = figSum('pf'), eps = sum('pfEmployerEps'), epf = sum('pfEmployerEpf'), edli = sum('pfEdli')
   const esicEmployee = sum('esicEmployee'), esicEmployer = sum('esicEmployer')
   const pfAdmin = pfAdminCharge(slips, s)
-  const ptEmployee = sum('ptEmployee'), tdsEmployee = sum('tdsEmployee')
-  const advances = sum('advancesDeducted'), otherDeductions = sum('deductions'), net = sum('netSalary')
+  const ptEmployee = sum('ptEmployee'), tdsEmployee = figSum('tds')
+  const advances = sum('advancesDeducted'), otherDeductions = figSum('other'), net = sum('netSalary')
   return {
     count: slips.length, gross, pfEmployee, pfEmployerEps: eps, pfEmployerEpf: epf, pfEdli: edli, pfAdmin, esicEmployee, esicEmployer, ptEmployee, tdsEmployee, advances, otherDeductions, net,
     employerPf: eps + epf, pfCharges: edli + pfAdmin,

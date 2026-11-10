@@ -5,7 +5,7 @@
  */
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { doc, getDoc, updateDoc, callWorker } from '../../../lib/cachedFirestore'
+import { doc, getDoc, getDocs, collection, updateDoc, callWorker } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
@@ -118,7 +118,9 @@ export default function EmployeeProfile() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const [centres, setCentres] = useState([])
 
+  useEffect(() => { getDocs(collection(db, 'finance_cost_centres')).then(sn => setCentres(sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.active !== false && c.code).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {}) }, [])
   useEffect(() => {
     getDoc(doc(db, 'hr_employees', id)).then(d => {
       if (d.exists()) {
@@ -133,6 +135,7 @@ export default function EmployeeProfile() {
   const buildForm = (e) => ({
     ...Object.fromEntries(NEW_KEYS.map(k => [k, e[k] || ''])),
     joinDate: e.joinDate || '',
+    projectCostCentreId: e.projectCostCentreId || '',
     // Identity
     dob:        e.dob        || '',
     bloodGroup: e.bloodGroup || '',
@@ -289,6 +292,15 @@ export default function EmployeeProfile() {
               <Field c={ctx} label="Notice Period (days)" value={emp.noticePeriodDays} editKey="noticePeriodDays" type="number" />
               <Field c={ctx} label="Employment Type" value={emp.employmentType} editKey="employmentType" options={EMP_TYPES} />
               <Field c={ctx} label="Employed by (organisation)" value={emp.organisation || 'UIPL'} editKey="organisation" options={ORGS} />
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Project (payroll cost is charged to it)</label>
+                {editing ? (
+                  <select value={form.projectCostCentreId || ''} onChange={e => set('projectCostCentreId', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <option value="">— Overhead (no project) —</option>
+                    {centres.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                ) : <p className="text-sm text-slate-800">{centres.find(c => c.id === emp.projectCostCentreId)?.name || (emp.projectCostCentreId ? emp.projectCostCentreId : 'Overhead (no project)')}</p>}
+              </div>
               <Field c={ctx} label="Referred By" value={emp.referredBy} editKey="referredBy" />
               <Field c={ctx} label="Previous Employer" value={emp.previousEmployer} editKey="previousEmployer" />
               <Field c={ctx} label="Total Experience (years)" value={emp.totalExperienceYears} editKey="totalExperienceYears" type="number" />

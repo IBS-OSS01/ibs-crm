@@ -225,7 +225,7 @@ export function deriveVoucherLines(v, accounts) {
     const byProject = (p.byProject || []).filter(b => b.costCentreId)
     const expense = (code, total, key, description) => {
       let left = total
-      byProject.forEach(b => { const a = r2(num(b[key])); if (a > 0.004) { lines.push(line(accounts, code, a, 0, { description, costCentreId: b.costCentreId })); left = r2(left - a) } })
+      byProject.forEach(b => { const a = r2(num(b[key])); if (a > 0.004) { lines.push(line(accounts, b.eor ? '2160' : code, a, 0, { description: b.eor ? description + ' (EOR - recharged to Wayzim)' : description, costCentreId: b.costCentreId })); left = r2(left - a) } })
       if (left > 0.004 || !byProject.length) lines.push(line(accounts, code, left, 0, { description }))
     }
     expense('5110', gross, 'gross', `Salaries for ${v.month}`)

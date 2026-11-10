@@ -3,6 +3,7 @@
 // Anything tagged with that cost centre — purchase bills, payments / expenses, debit & credit notes, sales invoices and journal lines — lands in the
 // project. The budget sits on the cost centre document:  budget = { contractValue?, lines: [{ accountCode, amount }] }  (cost budget per expense account).
 import { num, fmtAmt } from './financeConstants.js'
+import { slipFigures } from '../../hr/utils/statutory.js'
 import { poProgress } from './purchaseOrders.js'
 
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
@@ -127,7 +128,7 @@ export function payrollByProject(slips = [], employeesById = {}, pfAdmin = 0) {
     const cc = employeesById[x.employeeId]?.projectCostCentreId
     if (!cc) return
     const g = (groups[cc] = groups[cc] || { costCentreId: cc, gross: 0, employerPf: 0, employerEsic: 0, pfCharges: 0, base: 0, count: 0 })
-    g.gross += num(x.baseSalary); g.employerPf += num(x.pfEmployerEps) + num(x.pfEmployerEpf); g.employerEsic += num(x.esicEmployer)
+    g.gross += slipFigures(x).gross; g.employerPf += num(x.pfEmployerEps) + num(x.pfEmployerEpf); g.employerEsic += num(x.esicEmployer)
     g.pfCharges += num(x.pfEdli); g.base += num(x.pfAdminBase ?? x.pfBase); g.count++
   })
   return Object.values(groups).map(g => ({ costCentreId: g.costCentreId, count: g.count, gross: r2(g.gross), employerPf: r2(g.employerPf), employerEsic: r2(g.employerEsic),

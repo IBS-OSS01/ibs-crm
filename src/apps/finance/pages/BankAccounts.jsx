@@ -96,6 +96,16 @@ export default function BankAccounts() {
     finally { setSaving(false) }
   }
 
+  // Disabled accounts drop out of every bank picker, reconciliation and banking overview; history stays in the books.
+  const handleToggle = async (a) => {
+    const enable = a.active === false
+    if (!enable && !window.confirm(`Disable "${a.name}"? It will no longer appear when posting payments or in reconciliation. Past entries are kept and you can enable it again any time.`)) return
+    try {
+      await updateDoc(doc(db, 'finance_bank_accounts', a.id), { active: enable, updatedAt: new Date().toISOString() })
+      setAccounts(prev => prev.map(x => x.id === a.id ? { ...x, active: enable } : x)); invalidateFinanceCache()
+    } catch (err) { setError('Could not update: ' + err.message) }
+  }
+
   const handleDelete = async (a) => {
     if (!window.confirm(`Delete "${a.name}"? This only removes the account record, not any transactions.`)) return
     await deleteDoc(doc(db, 'finance_bank_accounts', a.id))
@@ -230,6 +240,7 @@ export default function BankAccounts() {
                 </td>
                 <td className="px-4 py-3 text-right space-x-3 whitespace-nowrap">
                   <button onClick={() => handleEdit(a)} className="text-blue-600 hover:text-blue-700 font-medium">✏️ Edit</button>
+                  <button onClick={() => handleToggle(a)} className={`${a.active !== false ? 'text-amber-600 hover:text-amber-700' : 'text-green-600 hover:text-green-700'} font-medium`}>{a.active !== false ? '⏸ Disable' : '▶ Enable'}</button>
                   {isAdmin && <button onClick={() => handleDelete(a)} className="text-red-600 hover:text-red-700 font-medium">🗑️</button>}
                 </td>
               </tr>
