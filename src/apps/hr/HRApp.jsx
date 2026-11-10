@@ -19,6 +19,7 @@ import Holidays from './pages/Holidays.jsx'
 import Maternity from './pages/Maternity.jsx'
 import LeaveSchemes from './pages/LeaveSchemes.jsx'
 import OrgChart from './pages/OrgChart.jsx'
+import Retention from './pages/Retention.jsx'
 import Onboarding from './pages/Onboarding.jsx'
 import Exits from './pages/Exits.jsx'
 import Posh from './pages/Posh.jsx'
@@ -52,7 +53,7 @@ export default function HRApp() {
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
       t('PF / ESIC', '/hr/statutory'), t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
-    ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
+    ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), t('Retention', '/hr/retention'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
   ]
   const group = GROUPS.find(g => g.items.some(i => i.match(location.pathname))) || GROUPS[0]
 
@@ -100,6 +101,7 @@ export default function HRApp() {
           <Route path="/exits"            element={<Exits />} />
           <Route path="/leave-schemes"    element={<LeaveSchemes />} />
           <Route path="/org"              element={<OrgChart />} />
+          <Route path="/retention"        element={<Retention />} />
           <Route path="/onboarding"       element={<Onboarding />} />
           <Route path="/salary"           element={<Salary />} />
           <Route path="/salary-revision"  element={<SalaryRevision />} />
