@@ -258,7 +258,7 @@ function AttendanceTab({ emp }) {
 function Payslips({ emp }) {
   const [slips, setSlips] = useState([]); const [open, setOpen] = useState('')
   useEffect(() => { rowsFor('hr_salary_slips', emp.id).then(r => setSlips(r.sort((a, b) => String(b.month).localeCompare(String(a.month))))).catch(() => {}) }, [emp.id])
-  const lines = s => [['Gross salary', s.baseSalary], ['PF (employee)', -s.pfEmployee], ['ESI (employee)', -s.esicEmployee], ['Advances recovered', -s.advancesDeducted], ['Other deductions', -(Number(s.deductions) || 0)]].filter(([, v]) => v)
+  const lines = s => [['Gross salary', s.baseSalary], ['PF (employee)', -s.pfEmployee], ['ESI (employee)', -s.esicEmployee], ['Professional tax', -(Number(s.ptEmployee) || 0)], ['Income tax (TDS)', -(Number(s.tdsEmployee) || 0)], ['Advances recovered', -s.advancesDeducted], ['Other deductions', -(Number(s.deductions) || 0)]].filter(([, v]) => v)
   return (
     <div className={card}>
       <h3 className="font-bold text-slate-800 mb-3">Payslips</h3>

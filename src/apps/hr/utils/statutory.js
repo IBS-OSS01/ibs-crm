@@ -15,7 +15,7 @@ export const DEFAULT_STATUTORY = {
   pfEmployeePct: 12, pfEmployerPct: 12, pfEpsPct: 8.33, pfCeiling: 15000, edliPct: 0.5, pfAdminPct: 0.5, pfAdminMin: 500,
   wageBasicPct: 50,
   esicCeiling: 21000, esicEmployeePct: 0.75, esicEmployerPct: 3.25, esicDailyExempt: 176,
-  pfEstablishmentCode: '', esicCode: '',
+  pfEstablishmentCode: '', esicCode: '', ptState: 'Maharashtra',
 }
 
 const num = (v) => Number(v) || 0
@@ -68,9 +68,10 @@ export function payrollTotals(slips, s) {
   const pfEmployee = sum('pfEmployee'), eps = sum('pfEmployerEps'), epf = sum('pfEmployerEpf'), edli = sum('pfEdli')
   const esicEmployee = sum('esicEmployee'), esicEmployer = sum('esicEmployer')
   const pfAdmin = pfAdminCharge(slips, s)
+  const ptEmployee = sum('ptEmployee'), tdsEmployee = sum('tdsEmployee')
   const advances = sum('advancesDeducted'), otherDeductions = sum('deductions'), net = sum('netSalary')
   return {
-    count: slips.length, gross, pfEmployee, pfEmployerEps: eps, pfEmployerEpf: epf, pfEdli: edli, pfAdmin, esicEmployee, esicEmployer, advances, otherDeductions, net,
+    count: slips.length, gross, pfEmployee, pfEmployerEps: eps, pfEmployerEpf: epf, pfEdli: edli, pfAdmin, esicEmployee, esicEmployer, ptEmployee, tdsEmployee, advances, otherDeductions, net,
     employerPf: eps + epf, pfCharges: edli + pfAdmin,
     pfPayable: pfEmployee + eps + epf + edli + pfAdmin, esicPayable: esicEmployee + esicEmployer,
   }
@@ -106,4 +107,69 @@ export const contributionDue = (ym) => {
   const [y, m] = ym.split('-').map(Number)
   const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1
   return `${ny}-${String(nm).padStart(2, '0')}-15`
+}
+
+
+// ── Professional tax (state law; deducted from salary, paid to the state) ──
+// ⚠ Slabs are revised by the states from time to time — check them against your PT registration (PTRC / PTEC) certificate.
+// An amount typed on the employee's profile (ptOverride) always wins over the slab. Tamil Nadu (half-yearly) and states
+// not listed here: choose "Enter manually" and type the amount per employee.
+const feb = (mi, usual, last) => (mi === 1 ? last : usual)
+export const PT_STATES = {
+  'Maharashtra': (g, e, mi) => (e.gender === 'female' ? (g > 25000 ? feb(mi, 200, 300) : 0) : g <= 7500 ? 0 : g <= 10000 ? 175 : feb(mi, 200, 300)),
+  'Karnataka': (g, e, mi) => (g >= 25000 ? feb(mi, 200, 300) : 0),
+  'Telangana': (g) => (g <= 15000 ? 0 : g <= 20000 ? 150 : 200),
+  'Andhra Pradesh': (g) => (g <= 15000 ? 0 : g <= 20000 ? 150 : 200),
+  'West Bengal': (g) => (g <= 10000 ? 0 : g <= 15000 ? 110 : g <= 25000 ? 130 : g <= 40000 ? 150 : 200),
+  'Gujarat': (g) => (g <= 12000 ? 0 : 200),
+  'No professional tax': () => 0,
+  'Enter manually': () => 0,
+}
+export const PT_STATE_NAMES = Object.keys(PT_STATES)
+
+// monthIndex: 0 = January … 11 = December
+export function computePT({ emp, gross, monthIndex, s }) {
+  if (emp?.ptApplicable !== true) return 0
+  if (emp.ptOverride !== undefined && emp.ptOverride !== '' && emp.ptOverride !== null) return Math.max(0, rnd(num(emp.ptOverride)))
+  const fn = PT_STATES[emp.ptState || s?.ptState || 'Maharashtra']
+  return fn ? fn(num(gross), emp, monthIndex) : 0
+}
+
+// ── Income-tax TDS on salary (section 192) ──
+// Projects the year's pay, works out the annual tax and spreads what is still unpaid over the months left.
+// New regime (default) uses the Budget 2025 slabs: ₹75,000 standard deduction, rebate so nothing is payable up to
+// ₹12,00,000 taxable. Old regime: ₹50,000 standard deduction plus the deductions the employee has declared
+// (80C, 80D, HRA, home-loan interest …, entered as one total), rebate up to ₹5,00,000.
+// ⚠ Surcharge is applied without marginal relief above ₹50 lakh — have the payroll CA review any such case.
+const NEW_SLABS = [[400000, 0], [800000, 5], [1200000, 10], [1600000, 15], [2000000, 20], [2400000, 25], [Infinity, 30]]
+const OLD_SLABS = [[250000, 0], [500000, 5], [1000000, 20], [Infinity, 30]]
+const slabTax = (income, slabs) => { let prev = 0, tax = 0; for (const [cap, pct] of slabs) { if (income > prev) tax += (Math.min(income, cap) - prev) * pct / 100; prev = cap } return tax }
+
+export function annualTax(income, regime, declared = 0) {
+  const old = regime === 'old'
+  const taxable = Math.max(0, num(income) - (old ? 50000 + num(declared) : 75000))
+  let tax = slabTax(taxable, old ? OLD_SLABS : NEW_SLABS)
+  if (old) { if (taxable <= 500000) tax = 0 }
+  else if (taxable <= 1200000) tax = 0
+  else tax = Math.min(tax, taxable - 1200000)          // marginal relief just above ₹12 lakh
+  const sur = taxable > 20000000 ? 25 : taxable > 10000000 ? 15 : taxable > 5000000 ? 10 : 0
+  tax = tax * (1 + sur / 100)
+  return { taxable, tax: rnd(tax * 1.04), surchargeApplied: sur > 0 }          // 4% health & education cess
+}
+
+export const fyStartYear = (ym) => { const [y, m] = ym.split('-').map(Number); return m >= 4 ? y : y - 1 }
+
+// priorSlips: this employee's slips for earlier months of the same financial year (incl. any imported from another system)
+export function computeTds({ emp, gross, month, priorSlips = [] }) {
+  const none = { tds: 0 }
+  if (emp?.tdsApplicable !== true || num(gross) <= 0) return none
+  const m = Number(month.split('-')[1])
+  const monthsLeft = m >= 4 ? 16 - m : 4 - m          // incl. this month: Apr → 12 … Mar → 1
+  const regime = emp.taxRegime === 'old' ? 'old' : 'new'
+  const earned = priorSlips.reduce((t, x) => t + num(x.baseSalary), 0)
+  const paid = priorSlips.reduce((t, x) => t + num(x.tdsEmployee ?? x.greythrReference?.tds), 0)
+  const income = earned + num(gross) * monthsLeft + num(emp.prevEmployerIncome)
+  const { taxable, tax, surchargeApplied } = annualTax(income, regime, emp.taxDeductionsOld)
+  const remaining = Math.max(0, tax - paid - num(emp.prevEmployerTds))
+  return { tds: rnd(remaining / monthsLeft), regime, projection: { income: rnd(income), taxable: rnd(taxable), annualTax: tax, alreadyDeducted: rnd(paid + num(emp.prevEmployerTds)), monthsLeft }, review: surchargeApplied }
 }

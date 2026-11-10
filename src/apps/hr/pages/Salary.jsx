@@ -1,7 +1,7 @@
 import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where } from '../../../lib/cachedFirestore'
-import { computeStatutory, mergeStatutory } from '../utils/statutory.js'
+import { computeStatutory, computePT, computeTds, fyStartYear, mergeStatutory } from '../utils/statutory.js'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
@@ -61,11 +61,16 @@ export default function Salary() {
     setGenerating(true); setError(''); setSuccess('')
     try {
       const newSlips = []
+      const fyFrom = `${fyStartYear(monthKey)}-04`
+      const allSlips = []; (await getDocs(collection(db, 'hr_salary_slips'))).forEach(d => allSlips.push({ id: d.id, ...d.data() }))
       for (const emp of toCreate) {
         // Approved advances scheduled for this month
         const empAdvances = advances.filter(a => a.employeeId === emp.id && a.status === 'approved' && a.deductFromMonth === monthKey)
         const totalAdvanceDeduct = empAdvances.reduce((s, a) => s + (Number(a.amount) || 0), 0)
         const st = computeStatutory({ emp, gross: emp.salary, s: statutory })
+        const pt = computePT({ emp, gross: emp.salary, monthIndex: selMonth, s: statutory })
+        const priorSlips = allSlips.filter(x => x.employeeId === emp.id && x.month >= fyFrom && x.month < monthKey)
+        const tx = computeTds({ emp, gross: emp.salary, month: monthKey, priorSlips })
         const payload = {
           employeeId: emp.id,
           employeeName: emp.name || '',
@@ -76,7 +81,8 @@ export default function Salary() {
           // PF / ESIC (employee share comes off the pay; employer share is a cost to the company)
           pfWage: st.pfWage, pfBase: st.pfBase, pfEmployee: st.pfEmployee, pfEmployerEps: st.pfEmployerEps, pfEmployerEpf: st.pfEmployerEpf, pfEdli: st.pfEdli, pfAdminBase: st.pfAdminBase,
           esicWage: st.esicWage, esicEmployee: st.esicEmployee, esicEmployer: st.esicEmployer, ncpDays: 0,
-          netSalary: Math.max((Number(emp.salary) || 0) - totalAdvanceDeduct - st.pfEmployee - st.esicEmployee, 0),
+          ptEmployee: pt, tdsEmployee: tx.tds, ...(tx.projection ? { tdsRegime: tx.regime, tdsProjection: tx.projection } : {}),
+          netSalary: Math.max((Number(emp.salary) || 0) - totalAdvanceDeduct - st.pfEmployee - st.esicEmployee - pt - tx.tds, 0),
           status: 'pending',
           createdAt: new Date().toISOString(),
           createdBy: user.uid,
@@ -100,7 +106,7 @@ export default function Salary() {
     try {
       const deductions = Number(editForm.deductions) || 0
       const advancesDeducted = Number(editForm.advancesDeducted) || 0
-      const netSalary = Math.max((slip.baseSalary || 0) - deductions - advancesDeducted - (slip.pfEmployee || 0) - (slip.esicEmployee || 0), 0)
+      const netSalary = Math.max((slip.baseSalary || 0) - deductions - advancesDeducted - (slip.pfEmployee || 0) - (slip.esicEmployee || 0) - (slip.ptEmployee || 0) - (slip.tdsEmployee || 0), 0)
       const update = { deductions, advancesDeducted, netSalary, notes: editForm.notes, updatedAt: new Date().toISOString() }
       await updateDoc(doc(db, 'hr_salary_slips', slip.id), update)
       setSlips(prev => prev.map(s => s.id === slip.id ? { ...s, ...update } : s))
@@ -175,6 +181,8 @@ export default function Salary() {
                 <th className="text-right px-4 py-3">Base</th>
                 <th className="text-right px-4 py-3">PF</th>
                 <th className="text-right px-4 py-3">ESIC</th>
+                <th className="text-right px-4 py-3" title="Professional tax">PT</th>
+                <th className="text-right px-4 py-3" title="Income-tax TDS on salary">TDS</th>
                 <th className="text-right px-4 py-3">Deductions</th>
                 <th className="text-right px-4 py-3">Advance</th>
                 <th className="text-right px-4 py-3">Net Pay</th>
@@ -189,6 +197,8 @@ export default function Salary() {
                   <td className="px-4 py-3 text-right text-slate-600">₹{(slip.baseSalary || 0).toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3 text-right text-slate-600" title={slip.pfEmployee ? `Employer also pays ₹${(slip.pfEmployerEps || 0) + (slip.pfEmployerEpf || 0)} + EDLI ₹${slip.pfEdli || 0}` : ''}>{slip.pfEmployee ? `₹${slip.pfEmployee.toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-slate-600" title={slip.esicEmployer ? `Employer also pays ₹${slip.esicEmployer}` : ''}>{slip.esicEmployer ? `₹${(slip.esicEmployee || 0).toLocaleString('en-IN')}` : '—'}</td>
+                  <td className="px-4 py-3 text-right text-slate-600">{slip.ptEmployee ? `₹${slip.ptEmployee.toLocaleString('en-IN')}` : '—'}</td>
+                  <td className="px-4 py-3 text-right text-slate-600" title={slip.tdsProjection ? `${slip.tdsRegime} regime · projected income ₹${slip.tdsProjection.income.toLocaleString('en-IN')} · annual tax ₹${slip.tdsProjection.annualTax.toLocaleString('en-IN')} · already deducted ₹${slip.tdsProjection.alreadyDeducted.toLocaleString('en-IN')} · ${slip.tdsProjection.monthsLeft} month(s) left` : ''}>{slip.tdsEmployee ? `₹${slip.tdsEmployee.toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-red-600">
                     {editingId === slip.id ? (
                       <input type="number" value={editForm.deductions} onChange={e => setEditForm(p => ({ ...p, deductions: e.target.value }))}
@@ -228,7 +238,7 @@ export default function Salary() {
                 </tr>
               ))}
               {slips.length === 0 && (
-                <tr><td colSpan={9} className="text-center py-8 text-slate-400">
+                <tr><td colSpan={11} className="text-center py-8 text-slate-400">
                   No salary slips for {MONTHS[selMonth]} {selYear}.
                   {isAdmin && ' Click "Generate Payroll" to create them.'}
                 </td></tr>

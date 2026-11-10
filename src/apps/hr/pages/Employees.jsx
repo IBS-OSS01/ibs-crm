@@ -7,12 +7,14 @@ import { useNavigate } from 'react-router-dom'
 import { isUipl } from '../utils/org.js'
 import { syncEmployeeOrg } from '../utils/syncOrg.js'
 import { SINGLE_COMPANY, companyLabel } from '../../../lib/companyNames'
+import { PT_STATE_NAMES } from '../utils/statutory.js'
 
 const DEPARTMENTS = ['Sales', 'Delivery', 'Warehouse', 'Admin', 'Accounts', 'Management', 'Other']
 const emptyForm = {
   name: '', designation: '', department: 'Sales', phone: '', email: '',
   address: '', emergencyContact: '', joinDate: '', salary: '', active: true,
   basicSalary: '', servesCompany: 'UIPL', pfApplicable: false, pfOnActual: false, uan: '', pfMemberId: '', esicApplicable: false, esicIpNumber: '',
+  gender: '', pan: '', ptApplicable: false, ptState: '', ptOverride: '', tdsApplicable: false, taxRegime: 'new', taxDeductionsOld: '', prevEmployerIncome: '', prevEmployerTds: '',
   userId: '', locationId: '', managerUserId: '', shiftStart: '',
 }
 
@@ -70,6 +72,7 @@ export default function Employees() {
       salary: e.salary ?? '', active: e.active !== false,
       basicSalary: e.basicSalary ?? '', servesCompany: e.servesCompany || 'UIPL', pfApplicable: e.pfApplicable === true, pfOnActual: e.pfOnActual === true, uan: e.uan || '', pfMemberId: e.pfMemberId || '',
       esicApplicable: e.esicApplicable === true, esicIpNumber: e.esicIpNumber || '',
+      gender: e.gender || '', pan: e.pan || '', ptApplicable: e.ptApplicable === true, ptState: e.ptState || '', ptOverride: e.ptOverride ?? '', tdsApplicable: e.tdsApplicable === true, taxRegime: e.taxRegime === 'old' ? 'old' : 'new', taxDeductionsOld: e.taxDeductionsOld ?? '', prevEmployerIncome: e.prevEmployerIncome ?? '', prevEmployerTds: e.prevEmployerTds ?? '',
       userId: e.userId || '', locationId: e.locationId || '', managerUserId: e.managerUserId || '', shiftStart: e.shiftStart || '',
     })
     setShowForm(true)
@@ -82,7 +85,9 @@ export default function Employees() {
     setSaving(true)
     try {
       if (form.uan && !/^\d{12}$/.test(form.uan.trim())) { setError('UAN must be 12 digits.'); setSaving(false); return }
-      const payload = { ...form, salary: Number(form.salary) || 0, basicSalary: Number(form.basicSalary) || 0, uan: form.uan.trim(), esicIpNumber: form.esicIpNumber.trim(), pfMemberId: form.pfMemberId.trim() }
+      const payload = { ...form, salary: Number(form.salary) || 0, basicSalary: Number(form.basicSalary) || 0, uan: form.uan.trim(), esicIpNumber: form.esicIpNumber.trim(), pfMemberId: form.pfMemberId.trim(),
+        pan: form.pan.trim().toUpperCase(), ptOverride: form.ptOverride === '' ? '' : Number(form.ptOverride) || 0, taxDeductionsOld: Number(form.taxDeductionsOld) || 0, prevEmployerIncome: Number(form.prevEmployerIncome) || 0, prevEmployerTds: Number(form.prevEmployerTds) || 0 }
+      if (payload.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(payload.pan)) { setError('PAN must look like ABCDE1234F.'); setSaving(false); return }
       if (editing) {
         await updateDoc(doc(db, 'hr_employees', editing), { ...payload, updatedAt: new Date().toISOString() })
         setEmployees(prev => prev.map(e => e.id === editing ? { ...e, ...payload } : e))
@@ -197,6 +202,34 @@ export default function Employees() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Monthly Salary (₹)</label>
               <input type="number" value={form.salary} onChange={e => set('salary', e.target.value)} autoComplete="off" min="0"
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div className="col-span-2 rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Professional tax &amp; income-tax TDS</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">Gender</label>
+                  <select value={form.gender} onChange={e => set('gender', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm"><option value="">—</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">PAN</label>
+                  <input type="text" value={form.pan} onChange={e => set('pan', e.target.value.toUpperCase())} maxLength={10} placeholder="ABCDE1234F" className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm" /></div>
+                <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.ptApplicable} onChange={e => set('ptApplicable', e.target.checked)} />Professional tax applies</label>
+                <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.tdsApplicable} onChange={e => set('tdsApplicable', e.target.checked)} />Deduct income-tax TDS</label>
+                {form.ptApplicable && <>
+                  <div><label className="block text-sm font-medium text-slate-700 mb-1">PT state</label>
+                    <select value={form.ptState} onChange={e => set('ptState', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm"><option value="">Company default</option>{PT_STATE_NAMES.map(n => <option key={n}>{n}</option>)}</select></div>
+                  <div><label className="block text-sm font-medium text-slate-700 mb-1">Fixed PT per month (₹)</label>
+                    <input type="number" min="0" value={form.ptOverride} onChange={e => set('ptOverride', e.target.value)} placeholder="blank = state slab" className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm" /></div>
+                </>}
+                {form.tdsApplicable && <>
+                  <div><label className="block text-sm font-medium text-slate-700 mb-1">Tax regime</label>
+                    <select value={form.taxRegime} onChange={e => set('taxRegime', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm"><option value="new">New regime (default)</option><option value="old">Old regime</option></select></div>
+                  {form.taxRegime === 'old' && <div><label className="block text-sm font-medium text-slate-700 mb-1">Declared deductions (₹ / year)</label>
+                    <input type="number" min="0" value={form.taxDeductionsOld} onChange={e => set('taxDeductionsOld', e.target.value)} placeholder="80C + 80D + HRA + home loan …" className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm" /></div>}
+                  <div><label className="block text-sm font-medium text-slate-700 mb-1">Earlier employer this year — income (₹)</label>
+                    <input type="number" min="0" value={form.prevEmployerIncome} onChange={e => set('prevEmployerIncome', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm" /></div>
+                  <div><label className="block text-sm font-medium text-slate-700 mb-1">Earlier employer this year — TDS (₹)</label>
+                    <input type="number" min="0" value={form.prevEmployerTds} onChange={e => set('prevEmployerTds', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm" /></div>
+                </>}
+              </div>
+              <p className="text-xs text-slate-400">Nothing is deducted unless ticked. PT slabs are the states' published ones — check them against your PT registration. TDS is projected from this year's pay and spread over the remaining months; have your CA review high earners.</p>
             </div>
             <div className="col-span-2 rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Payroll &amp; statutory (PF / ESIC)</p>

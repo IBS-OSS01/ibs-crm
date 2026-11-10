@@ -55,10 +55,10 @@ export default function Payroll() {
     setMsg(''); setBusy(true)
     try {
       const lockedUpTo = await getBooksLockDate(company)
-      const net = r2(t.gross - t.pfEmployee - t.esicEmployee - t.advances - t.otherDeductions)
+      const net = r2(t.gross - t.pfEmployee - t.esicEmployee - t.ptEmployee - t.tdsEmployee - t.advances - t.otherDeductions)
       await createVoucher({
         voucherType: 'payroll', company, date: lastDay(month), month, total: t.gross,
-        payroll: { gross: t.gross, employerPf: t.employerPf, employerEsic: t.esicEmployer, pfCharges: t.pfCharges, net, pfPayable: t.pfPayable, esicPayable: t.esicPayable, advances: t.advances, otherDeductions: t.otherDeductions, pfEmployee: t.pfEmployee, esicEmployee: t.esicEmployee, headcount: t.count, byProject },
+        payroll: { gross: t.gross, employerPf: t.employerPf, employerEsic: t.esicEmployer, pfCharges: t.pfCharges, net, pfPayable: t.pfPayable, esicPayable: t.esicPayable, advances: t.advances, otherDeductions: t.otherDeductions, ptEmployee: t.ptEmployee, tdsEmployee: t.tdsEmployee, pfEmployee: t.pfEmployee, esicEmployee: t.esicEmployee, headcount: t.count, byProject },
         narration: `Payroll ${ml(month)} — ${t.count} employee(s)`,
       }, { user, profile: userProfile, lockedUpTo })
       invalidateFinanceCache(); reload(); setMsg(`Payroll for ${ml(month)} posted to the books.`)
@@ -126,7 +126,7 @@ export default function Payroll() {
           {slips.length > 0 && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                {[['Gross salaries', t.gross], ['Net pay to staff', r2(t.gross - t.pfEmployee - t.esicEmployee - t.advances - t.otherDeductions)], ['PF to pay (all)', t.pfPayable], ['ESIC to pay (all)', t.esicPayable]].map(([l, v]) => <div key={l} className={`${cardCls} p-3`}><p className="text-xs text-slate-400 uppercase">{l}</p><p className="text-xl font-bold">₹{fmtAmt(v)}</p></div>)}
+                {[['Gross salaries', t.gross], ['Net pay to staff', r2(t.gross - t.pfEmployee - t.esicEmployee - t.ptEmployee - t.tdsEmployee - t.advances - t.otherDeductions)], ['PF to pay (all)', t.pfPayable], ['ESIC to pay (all)', t.esicPayable], ...(t.ptEmployee || t.tdsEmployee ? [['Professional tax to pay', t.ptEmployee], ['TDS on salary to pay', t.tdsEmployee]] : [])].map(([l, v]) => <div key={l} className={`${cardCls} p-3`}><p className="text-xs text-slate-400 uppercase">{l}</p><p className="text-xl font-bold">₹{fmtAmt(v)}</p></div>)}
               </div>
               <div className={`${cardCls} overflow-x-auto`}>
                 <table className="w-full text-sm"><thead className="bg-slate-50/80"><tr><Th>Employee</Th><Th right>Gross</Th><Th right>PF (emp)</Th><Th right>ESIC (emp)</Th><Th right>Advances</Th><Th right>Other</Th><Th right>Net pay</Th><Th right>Employer PF + EDLI</Th><Th right>Employer ESIC</Th><Th>Project</Th></tr></thead>

@@ -237,6 +237,8 @@ export function deriveVoucherLines(v, accounts) {
     lines.push(line(accounts, '2620', 0, r2(num(p.esicPayable)), { description: 'ESIC payable' }))
     lines.push(line(accounts, '1950', 0, r2(num(p.advances)), { description: 'Staff advances recovered' }))
     lines.push(line(accounts, '2630', 0, r2(num(p.otherDeductions)), { description: 'Other salary deductions' }))
+    lines.push(line(accounts, '2630', 0, r2(num(p.ptEmployee)), { description: 'Professional tax payable' }))
+    lines.push(line(accounts, '2500', 0, r2(num(p.tdsEmployee)), { description: 'TDS on salary payable' }))
   }
 
   else if (t === 'contra') {
