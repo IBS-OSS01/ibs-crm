@@ -1,4 +1,5 @@
 import { isUipl } from '../utils/org.js'
+import { probation, AUTO } from '../utils/onboarding.js'
 import React, { useState, useEffect } from 'react'
 import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -49,6 +50,10 @@ export default function HRDashboard() {
     { label: 'Salary This Month', value: unpaidSlips.length ? `${unpaidSlips.length} unpaid` : 'All paid', icon: '✅', color: unpaidSlips.length ? 'text-red-600' : 'text-green-600', path: '/hr/salary' },
   ]
 
+  // Things HR should act on: probations ending, missing statutory details
+  const probDue = activeEmp.map(e => ({ e, pr: probation(e) })).filter(x => x.pr.state === 'due' || x.pr.state === 'overdue').sort((a, b) => a.pr.end.localeCompare(b.pr.end))
+  const missing = activeEmp.map(e => ({ e, gaps: AUTO.filter(([, , f]) => !f(e)).map(([, l]) => l.replace(' recorded', '')) })).filter(x => x.gaps.length)
+
   // Department breakdown
   const deptMap = {}
   activeEmp.forEach(e => {
@@ -76,6 +81,16 @@ export default function HRDashboard() {
           </button>
         ))}
       </div>
+
+      {(probDue.length > 0 || missing.length > 0) && (
+        <div className="bg-white rounded-2xl shadow-card border border-amber-200 p-4 space-y-2">
+          <h3 className="font-bold text-slate-800 text-sm">Needs attention</h3>
+          {probDue.map(({ e, pr }) => (
+            <button key={e.id} onClick={() => navigate('/hr/onboarding')} className="block w-full text-left text-sm text-slate-700 hover:text-blue-600">
+              {pr.state === 'overdue' ? '🔴' : '🟡'} {e.name}: probation {pr.state === 'overdue' ? `ended ${-pr.days} days ago, not confirmed` : `ends in ${pr.days} days (${pr.end})`}</button>))}
+          {missing.length > 0 && <button onClick={() => navigate('/hr/onboarding')} className="block w-full text-left text-sm text-slate-700 hover:text-blue-600">
+            📋 {missing.length} employee(s) have missing details: {missing.slice(0, 3).map(x => `${x.e.name} (${x.gaps.join(', ')})`).join('; ')}{missing.length > 3 ? '…' : ''}</button>}
+        </div>)}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Department breakdown */}
