@@ -30,6 +30,7 @@ export const RULES = {
   hr_consents: { read: P, create: P, update: false, delete: false },      // DPDP notice acceptances; append-only, row-level privacy in hrprivacy.js
   hr_dsr: { read: P, create: P, update: P, delete: false },               // DPDP data-principal requests (access / correction / erasure / grievance); only HR may update
   hr_breaches: { read: A, create: A, update: A, delete: false },            // personal-data breach register (CERT-In / DPDP); incidents are never deleted
+  hr_benefit_payments: { read: 'H', create: 'H', update: 'H', delete: false },      // gratuity / bonus payment record (HR > Compliance > Gratuity & Bonus); never deleted
   hr_statutory_filings: { read: 'H', create: 'H', update: 'H', delete: false },      // PF / ESI / PT / TDS filing record (HR > Compliance > Calendar); never deleted
   hr_locations: adminWrites,             // office / site locations used to check attendance punches
   company_settings: adminWrites,
