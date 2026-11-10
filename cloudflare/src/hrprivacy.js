@@ -37,7 +37,11 @@ export async function scopeOf(ctx, env) {
     const rows = await env.DB.prepare(
       "SELECT id, json_extract(data,'$.userId') AS u, lower(COALESCE(json_extract(data,'$.email'),'')) AS e, json_extract(data,'$.managerUserId') AS m FROM docs WHERE col = 'hr_employees'"
     ).all()
-    const mail = String(ctx.email || '').toLowerCase()
+    let mail = String(ctx.email || '').toLowerCase()
+    if (!mail) {      // logins without an e-mail in their token (username sign-in): use the e-mail on their profile
+      const u = await env.DB.prepare("SELECT json_extract(data,'$.email') AS e FROM docs WHERE col = 'users' AND id = ?").bind(ctx.uid).first()
+      mail = String(u?.e || '').toLowerCase()
+    }
     for (const r of rows.results || []) {
       if (r.u === ctx.uid || (mail && r.e === mail)) own.add(r.id)
       if (r.m && r.m === ctx.uid) managed.add(r.id)
