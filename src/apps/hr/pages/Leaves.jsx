@@ -3,20 +3,12 @@ import { collection, getDocs, addDoc, doc, updateDoc } from '../../../lib/cached
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
-const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave', 'Unpaid Leave']
+import { LEAVE_TYPES, LEAVE_ALLOC, daysBetween } from '../utils/leavePolicy.js'
 const STATUS_COLORS = {
   pending:  'bg-amber-100 text-amber-700',
   approved: 'bg-green-100 text-green-700',
   rejected: 'bg-red-100 text-red-700',
-}
-
-// Standard annual leave allocation per employee
-const LEAVE_ALLOC = { 'Casual Leave': 12, 'Sick Leave': 12, 'Earned Leave': 15, 'Unpaid Leave': 999 }
-
-function daysBetween(from, to) {
-  if (!from || !to) return 1
-  const d = (new Date(to) - new Date(from)) / (1000 * 60 * 60 * 24) + 1
-  return d > 0 ? d : 1
+  cancelled: 'bg-slate-100 text-slate-500',
 }
 
 export default function Leaves() {

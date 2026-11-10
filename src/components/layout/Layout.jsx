@@ -6,6 +6,7 @@ import ServicesApp from '../../apps/services/ServicesApp.jsx'
 import AdminApp from '../../apps/admin/AdminApp.jsx'
 import CRMApp from '../../apps/crm/CRMApp.jsx'
 import HRApp from '../../apps/hr/HRApp.jsx'
+import MeApp from '../../apps/me/MeApp.jsx'
 import ProjectsApp from '../../apps/projects/ProjectsApp.jsx'
 import FinanceApp from '../../apps/finance/FinanceApp.jsx'
 import SalesEngApp from '../../apps/saleseng/SalesEngApp.jsx'
@@ -59,6 +60,7 @@ export default function Layout() {
   const modules = [
     { id: 'crm',      name: 'CRM',      icon: '📊', path: '/crm' },
     { id: 'services', name: 'Services', icon: '🔧', path: '/services' },
+    { id: 'me',       name: 'My Space', icon: '🙋', path: '/me' },
     { id: 'hr',       name: 'HR',       icon: '👥', path: '/hr' },
     { id: 'projects', name: 'Projects', icon: '📁', path: '/projects' },
     { id: 'finance',  name: 'Finance',  icon: '💰', path: '/finance' },
@@ -71,6 +73,7 @@ export default function Layout() {
   const moduleRights = userProfile?.moduleRights || {}
 
   const accessible = modules.filter(m => {
+    if (m.id === 'me') return true
     if (m.id === 'admin') return userRole === 'admin'
     if (userRole === 'admin') return true
     const mKey = m.name.toUpperCase()
@@ -93,6 +96,7 @@ export default function Layout() {
   const moduleTitle =
     location.pathname.startsWith('/services') ? '🔧 Services' :
     location.pathname.startsWith('/crm') ? '📊 CRM' :
+    location.pathname.startsWith('/me') ? '🙋 My Space' :
     location.pathname.startsWith('/hr') ? '👥 HR' :
     location.pathname.startsWith('/projects') ? '📁 Projects' :
     location.pathname.startsWith('/finance') ? '💰 Finance' :
@@ -215,6 +219,7 @@ export default function Layout() {
           <Route path="/services/*" element={<ServicesApp />} />
           <Route path="/admin/*"    element={<AdminApp />} />
           <Route path="/crm/*"      element={<CRMApp />} />
+          <Route path="/me/*"       element={<MeApp />} />
           <Route path="/hr/*"       element={<HRApp />} />
           <Route path="/projects/*" element={<ProjectsApp />} />
           <Route path="/finance/*"  element={<FinanceApp />} />
