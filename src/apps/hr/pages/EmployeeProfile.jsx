@@ -198,7 +198,16 @@ export default function EmployeeProfile() {
           </button>
           <div>
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">{emp.name}</h2>
-            <p className="text-sm text-slate-500">{emp.designation || '—'} · {emp.department || '—'} · Joined {emp.joinDate || '—'}</p>
+            <p className="text-sm text-slate-500">{emp.designation || '—'} · {emp.department || '—'} · Joined {emp.joinDate || '—'}{emp.exitDate ? ` · Left ${emp.exitDate}${emp.exitDateApproximate ? ' (approx.)' : ''}` : ''}</p>
+            {(emp.openingLeave || emp.servicePeriods || emp.bankAccountUnverified || emp.employeeNoAliases) && (
+              <div className="mt-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 space-y-0.5">
+                {emp.source && <div>Imported from greytHR ({emp.importedAt || ''}).</div>}
+                {emp.openingLeave && <div>Opening leave balance as on {emp.openingLeave.asOf}: Privilege {emp.openingLeave.privilege}, Sick {emp.openingLeave.sick}.</div>}
+                {emp.employeeNoAliases && <div>Also known as {emp.employeeNoAliases.join(', ')}.</div>}
+                {emp.servicePeriods && <div>Service: {emp.servicePeriods.map(p => `${p.from || '?'} to ${p.to || 'present'}`).join('; ')} (dates to be confirmed).</div>}
+                {emp.bankAccountUnverified && <div>Bank account number looks like a placeholder — verify before paying.</div>}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex gap-2">

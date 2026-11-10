@@ -206,6 +206,7 @@ export default function Salary() {
                     <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${slip.status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                       {slip.status === 'paid' ? `✓ Paid ${slip.paidOn || ''}` : 'Pending'}
                     </span>
+                    {slip.breakdownIncomplete && <span title="Net pay copied from greytHR; the line-by-line breakdown is not complete" className="block mt-1 text-[10px] font-semibold text-amber-700">Imported · breakdown incomplete</span>}
                   </td>
                   {isAdmin && (
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
@@ -216,7 +217,7 @@ export default function Salary() {
                         </>
                       ) : (
                         <>
-                          <button onClick={() => openEdit(slip)} className="text-blue-600 hover:text-blue-700 font-medium text-xs">✏️ Edit</button>
+                          {!slip.breakdownIncomplete && <button onClick={() => openEdit(slip)} className="text-blue-600 hover:text-blue-700 font-medium text-xs">✏️ Edit</button>}
                           {slip.status !== 'paid' && (
                             <button onClick={() => markPaid(slip)} className="text-green-600 hover:text-green-700 font-medium text-xs">✔ Mark Paid</button>
                           )}
