@@ -33,7 +33,11 @@ export const RULES = {
   hr_benefit_payments: { read: 'H', create: 'H', update: 'H', delete: false },      // gratuity / bonus payment record (HR > Compliance > Gratuity & Bonus); never deleted
   hr_statutory_filings: { read: 'H', create: 'H', update: 'H', delete: false },      // PF / ESI / PT / TDS filing record (HR > Compliance > Calendar); never deleted
   hr_holidays: { read: P, create: 'H', update: 'H', delete: 'H' },     // company holiday list (HR > Leaves > Holidays); readable by every signed-in user
-  hr_locations: adminWrites,             // office / site locations used to check attendance punches
+  hr_maternity: { read: 'H', create: 'H', update: 'H', delete: false },              // maternity / adoption / miscarriage leave cases (HR > Leaves > Maternity); never deleted
+  hr_posh_ic: { read: P, create: 'H', update: 'H', delete: 'H' },                    // POSH Internal Committee roster (committee names are public to staff)
+  hr_posh_complaints: { read: A, create: A, update: A, delete: false },              // POSH complaints: confidential, admin only, never deleted
+  hr_posh_events: { read: 'H', create: 'H', update: 'H', delete: 'H' },              // POSH awareness sessions / training record
+  hr_locations: adminWrites,            // office / site locations used to check attendance punches
   company_settings: adminWrites,
   finance_accounts: adminWrites,
   finance_journal_entries: adminWrites,

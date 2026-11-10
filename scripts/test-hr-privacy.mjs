@@ -61,6 +61,17 @@ ok((await post('/v1/commit', { ops: [set('hr_breaches', 'B2', { title: 'x' })] }
 ok((await ls('hr_breaches', 'hr1')).status === 403, 'hr_manager cannot read breaches')
 ok((await ls('hr_breaches', 'admin1')).body.docs.length === 1, 'admin reads breaches')
 ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_breaches', id: 'B1' }] }, 'admin1')).status === 403, 'breach cannot be deleted')
+// maternity cases (HR only, never deleted); POSH: complaints admin only, committee roster readable by staff
+ok((await post('/v1/commit', { ops: [set('hr_maternity', 'M1', { employeeId: 'E1', type: 'maternity' })] }, 'hr1')).status === 200, 'HR records a maternity case')
+ok((await ls('hr_maternity', 'e1', 'e1@x.com')).status === 403, 'employee cannot list maternity cases')
+ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_maternity', id: 'M1' }] }, 'hr1')).status === 403, 'maternity case cannot be deleted')
+ok((await post('/v1/commit', { ops: [set('hr_posh_complaints', 'P1', { receivedOn: '2026-01-01' })] }, 'admin1')).status === 200, 'admin logs a POSH complaint')
+ok((await post('/v1/commit', { ops: [set('hr_posh_complaints', 'P2', { receivedOn: '2026-01-01' })] }, 'hr1')).status === 403, 'hr_manager cannot log a POSH complaint')
+ok((await ls('hr_posh_complaints', 'hr1')).status === 403, 'hr_manager cannot read POSH complaints')
+ok((await post('/v1/commit', { ops: [{ t: 'delete', col: 'hr_posh_complaints', id: 'P1' }] }, 'admin1')).status === 403, 'POSH complaint cannot be deleted')
+ok((await post('/v1/commit', { ops: [set('hr_posh_ic', 'I1', { name: 'A', role: 'presiding' })] }, 'hr1')).status === 200, 'HR sets the Internal Committee')
+ok((await ls('hr_posh_ic', 'e1', 'e1@x.com')).status === 200, 'staff can see who is on the committee')
+ok((await post('/v1/commit', { ops: [set('hr_posh_ic', 'I2', { name: 'B' })] }, 'e1', 'e1@x.com')).status === 403, 'employee cannot edit the committee')
 // DPDP consent + data-principal requests
 ok((await post('/v1/commit', { ops: [set('hr_consents', 'E1_v1', { employeeId: 'E1', noticeVersion: 1, acceptedAt: '1999-01-01' })] }, 'e1', 'e1@x.com')).status === 200, 'employee accepts notice')
 ok((await ls('hr_consents', 'e1', 'e1@x.com')).body.docs[0].data.acceptedAt.startsWith('20'), 'acceptance time is set by the server')
