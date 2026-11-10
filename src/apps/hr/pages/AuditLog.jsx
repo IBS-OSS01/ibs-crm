@@ -28,7 +28,7 @@ export default function AuditLog() {
     ;(async () => {
       try {
         const [a, e] = await Promise.all([getDocs(collection(db, 'hr_audit_log')), getDocs(collection(db, 'hr_employees'))])
-        const list = []; a.forEach(d => list.push({ id: d.id, ...d.data() }))
+        const list = []; a.forEach(d => { const x = d.data(); list.push({ ...x, rowId: d.id, emp: x.emp || (x.col === 'hr_employees' ? x.id : undefined) }) })
         const m = {}; e.forEach(d => { m[d.id] = d.data().name || d.data().fullName || d.id })
         list.sort((x, y) => String(y.at).localeCompare(String(x.at)))
         setEmps(m); setRows(list)
@@ -82,13 +82,13 @@ export default function AuditLog() {
             </thead>
             <tbody>
               {shown.slice(0, limit).map(r => (
-                <tr key={r.id} className="border-t border-slate-100 align-top">
+                <tr key={r.rowId} className="border-t border-slate-100 align-top">
                   <td className="p-2 whitespace-nowrap text-slate-600">{fmt(r.at)}</td>
                   <td className="p-2">{r.email || r.uid}<div className="text-xs text-slate-400">{r.role}</div></td>
                   <td className="p-2"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${ACTION_CLS[r.action] || 'bg-slate-100'}`}>{ACTION_LABEL[r.action] || r.action}</span></td>
                   <td className="p-2">{COL_LABEL[r.col] || r.col}</td>
                   <td className="p-2">{emps[r.emp] || (r.emp ? r.emp : '—')}</td>
-                  <td className="p-2 text-xs text-slate-500">{(r.keys || []).join(', ') || '—'}</td>
+                  <td className="p-2 text-xs text-slate-500">{(r.keys || []).join(', ') || (r.n != null ? `${r.n} records` : '—')}</td>
                 </tr>
               ))}
               {!shown.length && <tr><td colSpan={6} className="p-6 text-center text-slate-400">No entries match.</td></tr>}
