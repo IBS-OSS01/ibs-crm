@@ -166,7 +166,8 @@ export function computeTds({ emp, gross, month, priorSlips = [] }) {
   const m = Number(month.split('-')[1])
   const monthsLeft = m >= 4 ? 16 - m : 4 - m          // incl. this month: Apr → 12 … Mar → 1
   const regime = emp.taxRegime === 'old' ? 'old' : 'new'
-  const earned = priorSlips.reduce((t, x) => t + num(x.baseSalary), 0)
+  // imported greytHR slips only keep part of the gross (e.g. basic), so use the employee's monthly gross for those months
+  const earned = priorSlips.reduce((t, x) => t + (x.breakdownIncomplete ? Math.max(num(x.baseSalary), num(emp.salary)) : num(x.baseSalary)), 0)
   const paid = priorSlips.reduce((t, x) => t + num(x.tdsEmployee ?? x.greythrReference?.tds), 0)
   const income = earned + num(gross) * monthsLeft + num(emp.prevEmployerIncome)
   const { taxable, tax, surchargeApplied } = annualTax(income, regime, emp.taxDeductionsOld)
