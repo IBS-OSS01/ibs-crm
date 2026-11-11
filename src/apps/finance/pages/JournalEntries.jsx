@@ -1,3 +1,4 @@
+import { isWayzimCentre } from '../utils/projectPnl.js'
 import { useFinanceData } from '../hooks/useFinanceData.js'
 import { ProjectBudgetNotice } from '../components/formShared.jsx'
 import React, { useState, useEffect } from 'react'
@@ -40,7 +41,7 @@ export default function JournalEntries() {
         getCachedSnap('finance_accounts'),
         getCachedSnap('finance_cost_centres').catch(() => null),
       ])
-      const cc = []; ccSnap?.forEach(d => cc.push({ id: d.id, ...d.data() })); setCentres(cc.filter(c => c.active !== false))
+      const cc = []; ccSnap?.forEach(d => cc.push({ id: d.id, ...d.data() })); setCentres(cc.filter(c => c.active !== false && !isWayzimCentre(c)))
       const j = []; jeSnap.forEach(d => j.push({ id: d.id, ...d.data() }))
       j.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
       const a = []; acctSnap.forEach(d => a.push({ id: d.id, ...d.data() }))

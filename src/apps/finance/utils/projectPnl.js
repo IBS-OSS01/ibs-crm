@@ -12,12 +12,17 @@ export const projectCentreId = (projectId) => `proj_${projectId}`
 export const projectCentreName = (p) => [p.projectNumber, p.projectName || p.dealTitle].filter(Boolean).join(' – ') || p.id
 
 // → [{ id, data, isNew }]  the cost centres that must be created (or have their name / link refreshed) so every project has one
+// Projects numbered Wayzim-... are booked in Wayzim's own books, not UIPL's: they get no UIPL cost centre and are left out of every Finance list and report.
+export const isWayzimProject = (p) => !!p && (String(p.companyId || p.company || '').toLowerCase() === 'wayzim' || /^wayzim-/i.test(p.projectNumber || ''))
+export const isWayzimCentre = (c) => !!c && (c.bookedFor === 'Wayzim' || /^wayzim-/i.test(c.code || ''))
+
 export function projectCentreWork(projects = [], centres = []) {
   const byId = new Map(centres.map(c => [c.id, c]))
   const work = []
   for (const p of projects) {
     if (!p || p.isGeneral || !p.id) continue
     const id = projectCentreId(p.id)
+    if (isWayzimProject(p)) { const w = byId.get(id); if (w && (w.active !== false || w.bookedFor !== 'Wayzim')) work.push({ id, isNew: false, data: { active: false, bookedFor: 'Wayzim' } }); continue }
     const name = projectCentreName(p)
     const cur = byId.get(id)
     if (!cur) work.push({ id, isNew: true, data: { name, code: p.projectNumber || '', projectId: p.id, active: p.status !== 'cancelled', createdAt: new Date().toISOString(), createdBy: 'auto' } })

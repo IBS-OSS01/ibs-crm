@@ -120,7 +120,7 @@ export default function EmployeeProfile() {
   const [error, setError] = useState('')
   const [centres, setCentres] = useState([])
 
-  useEffect(() => { getDocs(collection(db, 'finance_cost_centres')).then(sn => setCentres(sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.active !== false && c.code).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {}) }, [])
+  useEffect(() => { getDocs(collection(db, 'finance_cost_centres')).then(sn => setCentres(sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.active !== false && c.code && c.bookedFor !== 'Wayzim' && !/^wayzim-/i.test(c.code)).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {}) }, [])
   useEffect(() => {
     getDoc(doc(db, 'hr_employees', id)).then(d => {
       if (d.exists()) {

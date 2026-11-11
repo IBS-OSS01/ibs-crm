@@ -4,6 +4,7 @@
 // (then kept in memory and in the browser for hours), and every save made by the app updates that copy as it happens. So moving
 // between pages, reloading, and saving a bill cost no reads — what the free Firebase plan's daily quota needs. A full re-read
 // happens when a copy is older than its time-to-live or when the user presses "Refresh data".
+import { isWayzimCentre, isWayzimProject } from '../utils/projectPnl.js'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { doc, getDoc, getCollectionCached } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
@@ -92,6 +93,8 @@ export function useFinanceData(extraKeys = []) {
     Promise.all([Promise.all(keys.map(load)), loadCompanySettings()]).then(([arrays, companySettings]) => {
       if (!alive) return
       const r = Object.fromEntries(keys.map((k, i) => [k, arrays[i]]))
+      if (r.costCentres) r.costCentres = r.costCentres.filter(c => !isWayzimCentre(c))      // Wayzim's own projects are not UIPL's
+      if (r.projects) r.projects = r.projects.filter(p => !isWayzimProject(p))
       r.accounts = mergeRequiredAccounts((r.accounts || []).sort((a, b) => (a.code || '').localeCompare(b.code || '')))
       r.companySettings = companySettings
       setRaw(r)
