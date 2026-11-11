@@ -37,11 +37,15 @@ const inScope = (l, company, from, to) => (!company || l.company === company) &&
 export function committedFor(centreId, vouchers = [], { company, from, to, excludePoId } = {}) {
   const byAccount = {}
   vouchers.forEach(v => {
-    if (v.voucherType !== 'purchase_order' || v.status === 'cancelled' || v.costCentreId !== centreId || v.id === excludePoId) return
+    if (v.voucherType !== 'purchase_order' || v.status === 'cancelled' || v.id === excludePoId) return
+    // a PO's value is shared between projects by each line's own project (lines with none follow the PO's project)
+    const its = v.items || [], tot = its.reduce((t, i) => t + num(i.taxable), 0)
+    const share = its.some(i => i.costCentreId) && tot > 0 ? its.filter(i => (i.costCentreId || v.costCentreId) === centreId).reduce((t, i) => t + num(i.taxable), 0) / tot : (v.costCentreId === centreId ? 1 : 0)
+    if (!share) return
     if ((company && v.company !== company) || (from && (v.date || '') < from) || (to && (v.date || '') > to)) return
     const p = poProgress(v, vouchers)
     if (p.status === 'closed' || p.status === 'cancelled') return
-    byAccount['5000'] = r2((byAccount['5000'] || 0) + p.pendingValue)
+    byAccount['5000'] = r2((byAccount['5000'] || 0) + p.pendingValue * share)
   })
   return { byAccount, total: r2(Object.values(byAccount).reduce((x, y) => x + y, 0)) }
 }

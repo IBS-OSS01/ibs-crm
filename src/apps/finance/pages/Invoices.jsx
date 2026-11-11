@@ -37,7 +37,7 @@ import { openBillMap, payStatus } from '../utils/outstanding.js'
 import { printLogoHtml, logoPng } from '../../../lib/brandLogo.js'
 const today = todayStr   // local date (toISOString would be a day behind in India early morning)
 const getFY = () => { const d = new Date(); const y = d.getFullYear(); const m = d.getMonth() + 1; const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s+1).slice(2)}` }
-const newItem = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: '', gstRate: 18, stockItemId: '', sku: '', eorCategory: '' })
+const newItem = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: '', gstRate: 18, stockItemId: '', sku: '', eorCategory: '', costCentreId: '' })
 
 const emptyForm = {
   company: 'UIPL', invoiceType: 'TI', invoiceDate: today(), dueDate: today(),
@@ -654,6 +654,11 @@ export default function Invoices() {
                           <span className="text-xs text-slate-500">{service ? 'SAC' : 'HSN'}:</span>
                           <input className={`${inp} text-xs w-32 py-1`} value={it.hsnCode} onChange={e => { updateItem(idx, 'hsnCode', e.target.value); handleHsnLookup(idx, e.target.value) }} placeholder="code" />
                         </div>
+                        {(fd.raw?.costCentres || []).length > 0 && (
+                          <select className={`${inp} text-xs py-1`} value={it.costCentreId || ''} onChange={e => updateItem(idx, 'costCentreId', e.target.value)} title="Project this line is booked to">
+                            <option value="">Project: same as document</option>
+                            {(fd.raw?.costCentres || []).filter(c => c.active !== false || c.id === it.costCentreId).map(c => <option key={c.id} value={c.id}>Project: {c.name}</option>)}
+                          </select>)}
                         {/wayzim/i.test(form.billToName || '') && (
                           <select className={`${inp} text-xs py-1`} value={it.eorCategory || ''} onChange={e => updateItem(idx, 'eorCategory', e.target.value)} title="Where this line is booked">
                             <option value="">Posts to: Sales — administration / service fee (profit)</option>

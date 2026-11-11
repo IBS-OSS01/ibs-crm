@@ -16,7 +16,7 @@ import {
 } from './formShared.jsx'
 
 const cleanItems = (items) => items.filter(i => (i.description || '').trim() || num(i.rate) > 0)
-const lineFrom = (i) => ({ description: i.description || '', hsnCode: i.hsnCode || '', qty: i.qty ?? 1, unit: i.unit || 'pcs', rate: i.rateFc ?? i.rate ?? '', discountPct: i.discountPct ?? 0, gstRate: i.gstRate ?? 18, stockItemId: i.stockItemId || '', sku: i.sku || '', accountCode: i.accountCode || '', ...(i.poLine !== undefined ? { poLine: i.poLine } : {}) })
+const lineFrom = (i) => ({ description: i.description || '', hsnCode: i.hsnCode || '', qty: i.qty ?? 1, unit: i.unit || 'pcs', rate: i.rateFc ?? i.rate ?? '', discountPct: i.discountPct ?? 0, gstRate: i.gstRate ?? 18, stockItemId: i.stockItemId || '', sku: i.sku || '', accountCode: i.accountCode || '', costCentreId: i.costCentreId || '', ...(i.poLine !== undefined ? { poLine: i.poLine } : {}) })
 
 const TERMS = [['Due on Receipt', 0], ['Net 15', 15], ['Net 30', 30], ['Net 45', 45], ['Net 60', 60]]
 
@@ -133,7 +133,7 @@ export function PurchaseForm({ data, initial, prefill, onSaved, onCancel }) {
           )}
         </div>
         <ItemCard>
-          <ItemsEditor items={items} onChange={setItems} computed={totals.items} date={date} stockItems={stockItems} hsnCodes={raw.hsnCodes || []} symbol={fx.symbol}
+          <ItemsEditor costCentres={raw.costCentres || []} items={items} onChange={setItems} computed={totals.items} date={date} stockItems={stockItems} hsnCodes={raw.hsnCodes || []} symbol={fx.symbol}
             accounts={expenseAccounts} accountLabel="Purchase ledger" defaultAccountCode="5000" applyGst={applyGst} />
         </ItemCard>
         <NotesTotals
@@ -275,7 +275,7 @@ export function NoteForm({ type, data, initial, onSaved, onCancel }) {
         <CurrencyBar fx={fx} date={date} totalFc={totals.total} />
         <CostCentreSelect raw={raw} value={costCentreId} onChange={setCostCentreId} />
         <ItemCard>
-          <ItemsEditor items={items} onChange={setItems} computed={totals.items} date={date} stockItems={raw.stockItems || []} hsnCodes={raw.hsnCodes || []} applyGst={applyGst} symbol={fx.symbol} />
+          <ItemsEditor costCentres={raw.costCentres || []} items={items} onChange={setItems} computed={totals.items} date={date} stockItems={raw.stockItems || []} hsnCodes={raw.hsnCodes || []} applyGst={applyGst} symbol={fx.symbol} />
         </ItemCard>
         <NotesTotals
           left={<>

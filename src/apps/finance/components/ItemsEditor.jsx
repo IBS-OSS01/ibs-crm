@@ -6,12 +6,12 @@ import { gstRatesFor, num, fmtAmt } from '../utils/financeConstants.js'
 import { formInputCls } from './FinanceUI.jsx'
 
 export const UNITS = ['pcs', 'nos', 'set', 'kg', 'ltr', 'mtr', 'sqft', 'box', 'hours', 'days', 'lot']
-export const newLine = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: 0, gstRate: 18, stockItemId: '', sku: '', accountCode: '' })
+export const newLine = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: 0, gstRate: 18, stockItemId: '', sku: '', accountCode: '', costCentreId: '' })
 
 const cell = 'px-1.5 py-1.5'
 const mini = 'w-full px-2 py-1.5 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
-export default function ItemsEditor({ items, onChange, computed = [], date, stockItems = [], hsnCodes = [], accounts = [], accountLabel = 'Ledger', defaultAccountCode = '', applyGst = true, readOnly = false, symbol = '' }) {
+export default function ItemsEditor({ items, onChange, computed = [], date, stockItems = [], hsnCodes = [], accounts = [], accountLabel = 'Ledger', defaultAccountCode = '', applyGst = true, costCentres = [], readOnly = false, symbol = '' }) {
   const rates = gstRatesFor(date)
   const update = (i, patch) => onChange(items.map((it, idx) => idx === i ? { ...it, ...patch } : it))
   const pickStock = (i, id) => {
@@ -36,6 +36,7 @@ export default function ItemsEditor({ items, onChange, computed = [], date, stoc
             <th className={`${cell} text-left`}>Item details</th><th className={`${cell} text-left w-40`}>Quantity</th><th className={`${cell} text-right w-28`}>Rate{symbol && symbol !== '₹' ? ` (${symbol})` : ''}</th>
             <th className={`${cell} text-right w-20`}>Discount %</th><th className={`${cell} text-right w-24`}>Tax %</th>
             {accounts.length > 0 && <th className={`${cell} text-left w-40`}>{accountLabel}</th>}
+            {costCentres.length > 0 && <th className={`${cell} text-left w-40`}>Project</th>}
             <th className={`${cell} text-right w-28`}>Amount</th><th className="w-8" />
           </tr>
         </thead>
@@ -63,6 +64,14 @@ export default function ItemsEditor({ items, onChange, computed = [], date, stoc
                 <td className={cell}>
                   <select disabled={readOnly} value={it.accountCode || defaultAccountCode} onChange={e => update(i, { accountCode: e.target.value })} className={mini}>
                     {accounts.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}
+                  </select>
+                </td>
+              )}
+              {costCentres.length > 0 && (
+                <td className={cell}>
+                  <select disabled={readOnly} value={it.costCentreId || ''} onChange={e => update(i, { costCentreId: e.target.value })} className={mini} title="Project this line is booked to">
+                    <option value="">Document project</option>
+                    {costCentres.filter(c => c.active !== false || c.id === it.costCentreId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </td>
               )}

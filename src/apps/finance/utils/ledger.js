@@ -163,7 +163,16 @@ export function deriveInvoiceLines(invoice, accounts) {
   const subTotal = Number(invoice.subTotal) || 0
   // Wayzim's EOR recharge invoices: the salary and expense lines credit the EOR ledger (a pass-through), the administration fee stays income
   const split = Array.isArray(invoice.revenueSplit) && invoice.revenueSplit.length ? invoice.revenueSplit : [{ accountCode: invoice.revenueAccountCode || '4000', amount: subTotal }]
-  split.forEach(sp => lines.push({ ...acct(accounts, sp.accountCode || '4000'), debit: 0, credit: Number(sp.amount) || 0 }))
+  // Lines the user booked to a project: revenue is credited per project (GST, receivable and rounding stay with the document's project)
+  const projItems = (invoice.items || []).filter(it => it.costCentreId)
+  if (projItems.length && !(Array.isArray(invoice.revenueSplit) && invoice.revenueSplit.length)) {
+    const base = (it) => { const g = (Number(it.qty) || 0) * (Number(it.rate) || 0); return g - g * (Number(it.discountPct) || 0) / 100 }
+    const its = (invoice.items || []).filter(it => base(it) !== 0), sum = its.reduce((t, it) => t + base(it), 0)
+    const g = {}
+    its.forEach(it => { const k = `${it.accountCode || invoice.revenueAccountCode || '4000'}|${it.costCentreId || ''}`; g[k] = (g[k] || 0) + (sum ? base(it) * subTotal / sum : 0) })
+    const keys = Object.keys(g); let acc = 0
+    keys.forEach((k, i) => { const [code, cc] = k.split('|'); const amt = i === keys.length - 1 ? Math.round((subTotal - acc) * 100) / 100 : Math.round(g[k] * 100) / 100; acc += amt; lines.push({ ...acct(accounts, code || '4000'), debit: 0, credit: amt, ...(cc ? { costCentreId: cc } : {}) }) })
+  } else split.forEach(sp => lines.push({ ...acct(accounts, sp.accountCode || '4000'), debit: 0, credit: Number(sp.amount) || 0 }))
 
   ;(invoice.gstLines || []).forEach(g => {
     const label = g.label || ''
@@ -185,7 +194,7 @@ export function deriveInvoiceLines(invoice, accounts) {
     sourceId: invoice.id,
     sourceDocNumber: invoice.invoiceNumber || invoice.id,
     description: invoice.billToName || invoice.customerId || '',
-    ...(invoice.costCentreId ? { costCentreId: invoice.costCentreId } : {}),     // the project this sale belongs to
+    ...(l.costCentreId || invoice.costCentreId ? { costCentreId: l.costCentreId || invoice.costCentreId } : {}),     // the project this sale (or this line) belongs to
   }))
 }
 

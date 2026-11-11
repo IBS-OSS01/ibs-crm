@@ -81,9 +81,10 @@ export function deriveVoucherLines(v, accounts) {
     const m = {}
     items.forEach(i => {
       const code = i.accountCode || v.purchaseAccountCode || defaultCode
-      m[code] = (m[code] || 0) + num(i.taxable)
+      const k = `${code}|${i.costCentreId || ''}`
+      m[k] = (m[k] || 0) + num(i.taxable)
     })
-    return Object.entries(m)
+    return Object.entries(m).map(([k, amt]) => { const [code, cc] = k.split('|'); return [code, amt, cc] })
   }
 
   if (t === 'purchase') {
@@ -94,11 +95,11 @@ export function deriveVoucherLines(v, accounts) {
       dueDate: v.dueDate || addDays(v.date, v.creditDays), ...fcTag(v, total - tds, total),
     })
     const heads = byAccount('5000')
-    heads.forEach(([code, amt], idx) => {
+    heads.forEach(([code, amt, cc], idx) => {
       let debit = amt
       // Blocked / ineligible ITC is a cost — fold the tax into the first expense head.
       if (!itc && idx === 0) debit += taxTotal
-      lines.push(line(accounts, code, debit, 0))
+      lines.push(line(accounts, code, debit, 0, cc ? { costCentreId: cc } : {}))
     })
     if (itc) {
       gst.forEach(g => {
@@ -132,10 +133,10 @@ export function deriveVoucherLines(v, accounts) {
   else if (t === 'debit_note') {
     // Issued to a vendor (purchase return / rate difference): reverses purchase + input tax.
     const itc = v.itcEligible !== false
-    byAccount('5000').forEach(([code, amt], idx) => {
+    byAccount('5000').forEach(([code, amt, cc], idx) => {
       let credit = amt
       if (!itc && idx === 0) credit += taxTotal
-      lines.push(line(accounts, code, 0, credit))
+      lines.push(line(accounts, code, 0, credit, cc ? { costCentreId: cc } : {}))
     })
     if (itc) {
       gst.forEach(g => {
@@ -261,13 +262,13 @@ export function deriveVoucherLines(v, accounts) {
       sourceId: v.id,
       sourceDocNumber: v.voucherNumber || v.id,
       description: l.description || v.partyName || v.narration || '',
-      ...(v.costCentreId ? { costCentreId: v.costCentreId } : {}),
+      ...(l.costCentreId || v.costCentreId ? { costCentreId: l.costCentreId || v.costCentreId } : {}),
     }))
 }
 
 // small helper used by credit_note (kept out of the main flow for readability)
 function heads(entries, lines, accounts, debitSide) {
-  entries.forEach(([code, amt]) => lines.push(debitSide ? line(accounts, code, amt, 0) : line(accounts, code, 0, amt)))
+  entries.forEach(([code, amt, cc]) => { const x = cc ? { costCentreId: cc } : {}; lines.push(debitSide ? line(accounts, code, amt, 0, x) : line(accounts, code, 0, amt, x)) })
 }
 
 // ── Opening balances ────────────────────────────────────────────────────────

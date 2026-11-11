@@ -94,7 +94,7 @@ export function PurchaseOrderForm({ data, initial, onSaved, onCancel }) {
         <hr className="border-slate-200" />
         <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={applyGst} onChange={e => setApplyGst(e.target.checked)} />Show GST on this order</label>
         <ItemCard>
-          <ItemsEditor items={items} onChange={setItems} computed={totals.items} date={date} stockItems={raw.stockItems || []} hsnCodes={raw.hsnCodes || []} applyGst={applyGst} />
+          <ItemsEditor costCentres={raw.costCentres || []} items={items} onChange={setItems} computed={totals.items} date={date} stockItems={raw.stockItems || []} hsnCodes={raw.hsnCodes || []} applyGst={applyGst} />
         </ItemCard>
         <NotesTotals
           left={<>
