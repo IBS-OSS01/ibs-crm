@@ -172,7 +172,7 @@ export function deriveInvoiceLines(invoice, accounts) {
     its.forEach(it => { const k = `${it.accountCode || invoice.revenueAccountCode || '4000'}|${it.costCentreId || ''}`; g[k] = (g[k] || 0) + (sum ? base(it) * subTotal / sum : 0) })
     const keys = Object.keys(g); let acc = 0
     keys.forEach((k, i) => { const [code, cc] = k.split('|'); const amt = i === keys.length - 1 ? Math.round((subTotal - acc) * 100) / 100 : Math.round(g[k] * 100) / 100; acc += amt; lines.push({ ...acct(accounts, code || '4000'), debit: 0, credit: amt, ...(cc ? { costCentreId: cc } : {}) }) })
-  } else split.forEach(sp => lines.push({ ...acct(accounts, sp.accountCode || '4000'), debit: 0, credit: Number(sp.amount) || 0 }))
+  } else split.forEach(sp => lines.push({ ...acct(accounts, sp.accountCode || '4000'), debit: 0, credit: Number(sp.amount) || 0, ...(sp.costCentreId ? { costCentreId: sp.costCentreId } : {}) }))
 
   ;(invoice.gstLines || []).forEach(g => {
     const label = g.label || ''
