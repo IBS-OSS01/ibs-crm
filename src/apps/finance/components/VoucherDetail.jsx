@@ -10,6 +10,7 @@ import { Badge, btnGhost, btnPrimary, useFinancePerms } from './FinanceUI.jsx'
 import AttachmentPanel from './AttachmentPanel.jsx'
 import { PO_TERMS, termsHtml } from '../utils/poTerms.js'
 import { printLogoHtml } from '../../../lib/brandLogo.js'
+import { voucherModel, docHtml } from '../utils/docLayout.js'
 import { companyLabel } from '../../../lib/companyNames'
 
 const LEGACY_PAGES = {
@@ -19,8 +20,17 @@ const LEGACY_PAGES = {
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
+const DOC_KINDS = ['credit_note', 'debit_note', 'purchase_order']
 function printVoucher(entry, voucher, lines, seller) {
   const meta = VOUCHER_TYPES[entry.kind] || { label: entry.kind }
+  if (DOC_KINDS.includes(entry.kind) || DOC_KINDS.includes(voucher?.voucherType)) {      // same layout as the sales invoice; PO terms go on annexure pages
+    const isPO = (voucher?.voucherType || entry.kind) === 'purchase_order'
+    const html = docHtml(voucherModel({ entry, voucher, seller, label: meta.label, termsText: isPO ? (voucher?.termsAndConditions || PO_TERMS) : (voucher?.termsAndConditions || '') }),
+      printLogoHtml(seller?.logoDataUrl, { height: 90, alt: seller?.legalName || entry.company }))
+    const w = window.open('', '_blank', 'width=900,height=800')
+    if (!w) { alert('The print window was blocked — allow pop-ups and try again.'); return }
+    w.document.write(html); w.document.close(); setTimeout(() => w.print(), 400); return
+  }
   const items = (voucher?.items || []).map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.description)}<br><small>${esc(i.hsnCode ? 'HSN/SAC ' + i.hsnCode : '')}</small></td>
     <td style="text-align:right">${esc(i.qty)} ${esc(i.unit)}</td><td style="text-align:right">${fmtAmt(i.rate)}</td><td style="text-align:right">${num(i.gstRate)}%</td><td style="text-align:right">${fmtAmt(i.taxable)}</td></tr>`).join('')
   const entries = lines.map(l => `<tr><td>${esc(l.accountName)}${l.partyName ? ` <small>(${esc(l.partyName)})</small>` : ''}</td>

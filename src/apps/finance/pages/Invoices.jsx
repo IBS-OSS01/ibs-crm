@@ -28,7 +28,8 @@ import SearchSelect from '../components/SearchSelect.jsx'
 import { cloneInvoiceItems } from '../utils/cloneDoc.js'
 import ConvertOrderModal from '../components/ConvertOrderModal.jsx'
 import { orderProgress, applyInvoicing, invoiceFromOrder, closeOrderItems, ORDER_STATE_LABEL } from '../utils/salesOrders.js'
-import { buildInvoicePdf, downloadPdf } from '../utils/invoicePdf.js'
+import { buildDocPdf, downloadPdf } from '../utils/invoicePdf.js'
+import { invoiceModel, docHtml } from '../utils/docLayout.js'
 import { useFinanceData, invalidateFinanceCache } from '../hooks/useFinanceData.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { assertNotLocked, getBooksLockDate } from '../utils/voucherService.js'
@@ -462,8 +463,11 @@ export default function Invoices() {
         : stored ? { subTotal: Number(inv.subTotal) || 0, gstLines: inv.gstLines, total: Number(inv.total) || 0, roundOff: Number(inv.roundOff) || 0 }
         : computeTotals(inv.items || [], inv.posStateCode, inv.sellerStateCode, inv.applyGst !== false)
       const logo = await logoPng(seller.logoDataUrl)
-      const bytes = await buildInvoicePdf({ logo, inv, items: inv.items || [], seller, gstLines: t.gstLines, subTotal: t.subTotal, roundOff: t.roundOff, total: t.total,
-        typeLabel: INVOICE_TYPES.find(x => x.code === inv.invoiceType)?.label || 'Invoice', totalInWords: fcInv ? `${inv.fx.currency} ${t.total.toFixed(2)}` : amountInWords(t.total), symbol: fcInv ? inv.fx.currency : 'Rs.' })
+      const typeLabel = INVOICE_TYPES.find(x => x.code === inv.invoiceType)?.label || 'Invoice'
+      const balance = inv.invoiceType === 'TI' || !inv.invoiceType ? payStatus(openInv, `invoice:${inv.id}`, inv.total).pending : null
+      const model = invoiceModel({ inv, items: inv.items || [], seller, gstLines: t.gstLines, subTotal: t.subTotal, roundOff: t.roundOff, total: t.total, typeLabel, symbol: fcInv ? inv.fx.currency + ' ' : 'Rs.',
+        totalInWords: fcInv ? `${inv.fx.currency} ${t.total.toFixed(2)}` : amountInWords(t.total), balance: fcInv ? null : balance })
+      const bytes = await buildDocPdf(model, logo)
       downloadPdf(bytes, `${inv.invoiceNumber || 'invoice'}.pdf`)
     } catch (e) { alert('Could not create the PDF: ' + e.message) }
   }
@@ -473,7 +477,10 @@ export default function Invoices() {
     const fcInv = inv.fx?.currency && inv.fx.currency !== 'INR'
     const t = fcInv ? { subTotal: inv.fx.subTotal, gstLines: inv.fx.gstLines || [], total: inv.fx.total, roundOff: 0 }
       : computeTotals(inv.items || [], inv.posStateCode, inv.sellerStateCode, inv.applyGst !== false)
-    const html = buildPrintHtml({ inv, items: inv.items || [], seller, gstLines: t.gstLines, subTotal: t.subTotal, roundOff: t.roundOff, total: t.total, fx: fcInv ? inv.fx : null })
+    const typeLabel = INVOICE_TYPES.find(x => x.code === inv.invoiceType)?.label || 'Invoice'
+    const balance = !fcInv && (inv.invoiceType === 'TI' || !inv.invoiceType) ? payStatus(openInv, `invoice:${inv.id}`, inv.total).pending : null
+    const html = docHtml(invoiceModel({ inv, items: inv.items || [], seller, gstLines: t.gstLines, subTotal: t.subTotal, roundOff: t.roundOff, total: t.total, typeLabel, symbol: fcInv ? symbolOf(inv.fx.currency) + ' ' : '₹',
+      totalInWords: fcInv ? `${inv.fx.currency} ${t.total.toFixed(2)}` : amountInWords(t.total), balance }), printLogoHtml(seller.logoDataUrl, { height: 90, alt: seller.legalName || inv.company }))
     const w = window.open('', '_blank', 'width=860,height=960')
     w.document.write(html); w.document.close()
     setTimeout(() => { w.print() }, 400)
