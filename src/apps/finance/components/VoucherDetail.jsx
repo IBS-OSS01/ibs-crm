@@ -9,7 +9,8 @@ import { amountInWords } from '../utils/indiaConstants.js'
 import { Badge, btnGhost, btnPrimary, useFinancePerms } from './FinanceUI.jsx'
 import AttachmentPanel from './AttachmentPanel.jsx'
 import { PO_TERMS, termsHtml } from '../utils/poTerms.js'
-import { printLogoHtml } from '../../../lib/brandLogo.js'
+import { printLogoHtml, logoPng } from '../../../lib/brandLogo.js'
+import { buildDocPdf, downloadPdf } from '../utils/invoicePdf.js'
 import { voucherModel, docHtml } from '../utils/docLayout.js'
 import { companyLabel } from '../../../lib/companyNames'
 
@@ -21,6 +22,15 @@ const LEGACY_PAGES = {
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 const DOC_KINDS = ['credit_note', 'debit_note', 'purchase_order']
+async function pdfVoucher(entry, voucher, seller) {
+  try {
+    const meta = VOUCHER_TYPES[entry.kind] || { label: entry.kind }
+    const isPO = (voucher?.voucherType || entry.kind) === 'purchase_order'
+    const model = voucherModel({ entry, voucher, seller, label: meta.label, termsText: isPO ? (voucher?.termsAndConditions || PO_TERMS) : (voucher?.termsAndConditions || '') })
+    downloadPdf(await buildDocPdf(model, await logoPng(seller?.logoDataUrl)), `${entry.number || meta.label}.pdf`)
+  } catch (e) { alert('Could not create the PDF: ' + e.message) }
+}
+
 function printVoucher(entry, voucher, lines, seller) {
   const meta = VOUCHER_TYPES[entry.kind] || { label: entry.kind }
   if (DOC_KINDS.includes(entry.kind) || DOC_KINDS.includes(voucher?.voucherType)) {      // same layout as the sales invoice; PO terms go on annexure pages
@@ -172,6 +182,7 @@ export default function VoucherDetail({ entry, voucher, lines, seller, stockItem
 
         <div className="flex items-center gap-2 p-4 border-t border-slate-100 flex-wrap">
           {!entry.memo && <button onClick={() => printVoucher(entry, voucher, lines, seller)} className={btnGhost}>🖨 Print</button>}
+          {!entry.memo && (DOC_KINDS.includes(entry.kind) || DOC_KINDS.includes(voucher?.voucherType)) && <button onClick={() => pdfVoucher(entry, voucher, seller)} className={btnGhost} title="PDF with a digital-signature field">📄 PDF</button>}
           {isNewVoucher && canWrite && !cancelled && voucher?.voucherType !== 'payroll' && (
             <>
               <button onClick={() => { onClose(); navigate(`/finance/vouchers/${entry.voucherType}?edit=${entry.id}`) }} className={btnPrimary}>✏️ Edit</button>
