@@ -347,13 +347,15 @@ export default function Invoices() {
         fxDoc = { currency: fx.currency, rate: fx.rate, subTotal: f.subTotal, taxTotal: f.taxTotal, total: f.total, gstLines: f.gstLines }
       }
       // Wayzim's monthly EOR invoice: employee salary / expense lines are a pass-through (EOR ledger 2160, tagged to the EOR project); the administration fee is income (Sales 4000)
-      const catLines = /wayzim/i.test(form.billToName || '') ? lines.filter(it => it.eorCategory) : []
+      // Wayzim EOR recharge: a line named 'EOR Employee Salaries ...' / 'EOR Employee Expenses ...' is the pass-through; anything else is the administration fee
+      const catOf = (it) => it.eorCategory || (/^\s*EOR EMPLOYEE SALAR/i.test(it.description || '') ? 'salary' : /^\s*EOR EMPLOYEE EXPENS/i.test(it.description || '') ? 'expense' : '')
+      const catLines = /wayzim/i.test(form.billToName || '') ? lines.filter(catOf) : []
       const eorCentre = (fd.raw?.costCentres || []).find(c => c.eor && c.active !== false)?.id          // accounting cost centre that holds the pass-through salary / expense lines
       const feeCentre = (fd.raw?.costCentres || []).find(c => c.eorFee && c.active !== false)?.id         // project UIPL-2026-006: the administration fee
       let eorSplit = null
       const baseSum = lines.reduce((t, it) => t + lineBase(it), 0)
       if (catLines.length && baseSum > 0) {
-        const acc = {}; lines.forEach(it => { const c = it.eorCategory ? '2160' : '4000'; acc[c] = (acc[c] || 0) + lineBase(it) })
+        const acc = {}; lines.forEach(it => { const c = catOf(it) ? '2160' : '4000'; acc[c] = (acc[c] || 0) + lineBase(it) })
         const keys = Object.keys(acc); let left = subTotal
         eorSplit = keys.map((k, i) => { const a = i === keys.length - 1 ? Math.round(left * 100) / 100 : Math.round(acc[k] / baseSum * subTotal * 100) / 100; left -= a; return { accountCode: k, amount: a, ...(k === '2160' ? (eorCentre ? { costCentreId: eorCentre } : {}) : (feeCentre ? { costCentreId: feeCentre } : {})) } })
       }
@@ -365,7 +367,7 @@ export default function Invoices() {
         sellerGstin: seller.gstin || '',
         sellerState: seller.state || '',
         sellerStateCode: seller.stateCode || '',
-        items: items.filter(it => it.description.trim()).map(it => eorSplit ? { ...it, costCentreId: it.eorCategory ? (eorCentre || it.costCentreId || '') : (feeCentre || it.costCentreId || '') } : it),
+        items: items.filter(it => it.description.trim()).map(it => eorSplit ? { ...it, eorCategory: catOf(it), costCentreId: catOf(it) ? (eorCentre || it.costCentreId || '') : (feeCentre || it.costCentreId || '') } : it),
         subTotal, gstLines, roundOff, roundOffManual: !fx.isFc && roundEdit !== '', total,
         ...(eorSplit ? { revenueSplit: eorSplit, revenueSplitAuto: true, ...(form.costCentreId || !feeCentre ? {} : { costCentreId: feeCentre }) } : (prev?.revenueSplitAuto ? { revenueSplit: null, revenueSplitAuto: false } : {})),
         totalInWords: fxDoc ? `${fx.currency} ${fxDoc.total.toFixed(2)}` : amountInWords(total),
@@ -659,12 +661,6 @@ export default function Invoices() {
                           <select className={`${inp} text-xs py-1`} value={it.costCentreId || ''} onChange={e => updateItem(idx, 'costCentreId', e.target.value)} title="Project this line is booked to">
                             <option value="">Project: same as document</option>
                             {(fd.raw?.costCentres || []).filter(c => c.active !== false || c.id === it.costCentreId).map(c => <option key={c.id} value={c.id}>Project: {c.name}</option>)}
-                          </select>)}
-                        {/wayzim/i.test(form.billToName || '') && (
-                          <select className={`${inp} text-xs py-1`} value={it.eorCategory || ''} onChange={e => updateItem(idx, 'eorCategory', e.target.value)} title="Where this line is booked">
-                            <option value="">Project UIPL-2026-006 — administration / service fee (profit)</option>
-                            <option value="salary">EOR accounting centre — employee salary (pass-through)</option>
-                            <option value="expense">EOR accounting centre — employee expenses (pass-through)</option>
                           </select>)}
                       </td>
                       <td className="px-3 py-3"><input type="number" className={inp} value={it.qty} min={0} onChange={e => updateItem(idx, 'qty', e.target.value)} /><select className={`${inp} mt-1.5 text-xs`} value={it.unit} onChange={e => updateItem(idx, 'unit', e.target.value)}>{UNITS.map(u => <option key={u}>{u}</option>)}</select></td>
