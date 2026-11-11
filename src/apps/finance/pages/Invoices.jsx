@@ -36,7 +36,7 @@ import { openBillMap, payStatus } from '../utils/outstanding.js'
 import { printLogoHtml, logoPng } from '../../../lib/brandLogo.js'
 const today = todayStr   // local date (toISOString would be a day behind in India early morning)
 const getFY = () => { const d = new Date(); const y = d.getFullYear(); const m = d.getMonth() + 1; const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s+1).slice(2)}` }
-const newItem = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: '', gstRate: 18, stockItemId: '', sku: '' })
+const newItem = () => ({ description: '', hsnCode: '', qty: 1, unit: 'pcs', rate: '', discountPct: '', gstRate: 18, stockItemId: '', sku: '', eorCategory: '' })
 
 const emptyForm = {
   company: 'UIPL', invoiceType: 'TI', invoiceDate: today(), dueDate: today(),
@@ -345,6 +345,16 @@ export default function Invoices() {
         subTotal = b.subTotal; gstLines = b.gstLines; total = b.total; roundOff = 0
         fxDoc = { currency: fx.currency, rate: fx.rate, subTotal: f.subTotal, taxTotal: f.taxTotal, total: f.total, gstLines: f.gstLines }
       }
+      // Wayzim's monthly EOR invoice: employee salary / expense lines are a pass-through (EOR ledger 2160, tagged to the EOR project); the administration fee is income (Sales 4000)
+      const catLines = /wayzim/i.test(form.billToName || '') ? lines.filter(it => it.eorCategory) : []
+      let eorSplit = null
+      const baseSum = lines.reduce((t, it) => t + lineBase(it), 0)
+      if (catLines.length && baseSum > 0) {
+        const acc = {}; lines.forEach(it => { const c = it.eorCategory ? '2160' : '4000'; acc[c] = (acc[c] || 0) + lineBase(it) })
+        const keys = Object.keys(acc); let left = subTotal
+        eorSplit = keys.map((k, i) => { const a = i === keys.length - 1 ? Math.round(left * 100) / 100 : Math.round(acc[k] / baseSum * subTotal * 100) / 100; left -= a; return { accountCode: k, amount: a } })
+      }
+      const eorCentre = (fd.raw?.costCentres || []).find(c => c.eor && c.active !== false)?.id
       const payload = {
         ...(prev || {}), ...form, applyGst: applyGstNow, ...(form.isExport ? { posStateCode: posCode, posState: posCode === '96' ? 'Other Country' : form.posState } : {}),
         currency: fx.currency, ...(fxDoc ? { fx: fxDoc } : {}),
@@ -355,6 +365,7 @@ export default function Invoices() {
         sellerStateCode: seller.stateCode || '',
         items: items.filter(it => it.description.trim()),
         subTotal, gstLines, roundOff, roundOffManual: !fx.isFc && roundEdit !== '', total,
+        ...(eorSplit ? { revenueSplit: eorSplit, revenueSplitAuto: true, ...(form.costCentreId || !eorCentre ? {} : { costCentreId: eorCentre }) } : (prev?.revenueSplitAuto ? { revenueSplit: null, revenueSplitAuto: false } : {})),
         totalInWords: fxDoc ? `${fx.currency} ${fxDoc.total.toFixed(2)}` : amountInWords(total),
         status: prev ? prev.status : 'draft',
         ...(prev ? { updatedBy: user.uid, updatedAt: new Date().toISOString() } : { createdBy: user.uid, createdAt: new Date().toISOString() }),
@@ -636,6 +647,12 @@ export default function Invoices() {
                           <span className="text-xs text-slate-500">{service ? 'SAC' : 'HSN'}:</span>
                           <input className={`${inp} text-xs w-32 py-1`} value={it.hsnCode} onChange={e => { updateItem(idx, 'hsnCode', e.target.value); handleHsnLookup(idx, e.target.value) }} placeholder="code" />
                         </div>
+                        {/wayzim/i.test(form.billToName || '') && (
+                          <select className={`${inp} text-xs py-1`} value={it.eorCategory || ''} onChange={e => updateItem(idx, 'eorCategory', e.target.value)} title="Where this line is booked">
+                            <option value="">Posts to: Sales — administration / service fee (profit)</option>
+                            <option value="salary">Posts to: EOR account — employee salary (pass-through)</option>
+                            <option value="expense">Posts to: EOR account — employee expenses (pass-through, EOR project)</option>
+                          </select>)}
                       </td>
                       <td className="px-3 py-3"><input type="number" className={inp} value={it.qty} min={0} onChange={e => updateItem(idx, 'qty', e.target.value)} /><select className={`${inp} mt-1.5 text-xs`} value={it.unit} onChange={e => updateItem(idx, 'unit', e.target.value)}>{UNITS.map(u => <option key={u}>{u}</option>)}</select></td>
                       <td className="px-3 py-3"><input type="number" className={inp} value={it.rate} min={0} step="any" onChange={e => updateItem(idx, 'rate', e.target.value)} /></td>
