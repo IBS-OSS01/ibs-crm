@@ -130,12 +130,13 @@ export function budgetCheck({ lines = [], accounts = [], vouchers = [], centre, 
 
 // Payroll cost split by project. Each employee belongs to at most one project (hr_employees.projectCostCentreId); slips = the month's salary slips,
 // `pfAdmin` = the establishment-level PF admin charge, shared out by PF wage. → [{ costCentreId, gross, employerPf, employerEsic, pfCharges, count }]
+// Staff not assigned to a project are charged to this general & administration centre (CC-2026-002), which hits profit directly.
+export const GENERAL_CC = 'acc_general-admin'
 export function payrollByProject(slips = [], employeesById = {}, pfAdmin = 0) {
   const totalBase = slips.reduce((t, x) => t + num(x.pfAdminBase ?? x.pfBase), 0)
   const groups = {}
   slips.forEach(x => {
-    const cc = employeesById[x.employeeId]?.projectCostCentreId
-    if (!cc) return
+    const cc = employeesById[x.employeeId]?.projectCostCentreId || GENERAL_CC
     const g = (groups[cc] = groups[cc] || { costCentreId: cc, gross: 0, employerPf: 0, employerEsic: 0, pfCharges: 0, base: 0, count: 0 })
     g.gross += slipFigures(x).gross; g.employerPf += num(x.pfEmployerEps) + num(x.pfEmployerEpf); g.employerEsic += num(x.esicEmployer)
     g.pfCharges += num(x.pfEdli); g.base += num(x.pfAdminBase ?? x.pfBase); g.count++

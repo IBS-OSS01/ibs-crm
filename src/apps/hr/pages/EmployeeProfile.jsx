@@ -295,11 +295,10 @@ export default function EmployeeProfile() {
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Project (payroll cost is charged to it)</label>
                 {editing ? (
-                  <select value={form.projectCostCentreId || ''} onChange={e => set('projectCostCentreId', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                    <option value="">— Overhead (no project) —</option>
+                  <select value={form.projectCostCentreId || 'acc_general-admin'} onChange={e => set('projectCostCentreId', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
                     {centres.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
-                ) : <p className="text-sm text-slate-800">{centres.find(c => c.id === emp.projectCostCentreId)?.name || (emp.projectCostCentreId ? emp.projectCostCentreId : 'Overhead (no project)')}</p>}
+                ) : <p className="text-sm text-slate-800">{centres.find(c => c.id === emp.projectCostCentreId)?.name || (emp.projectCostCentreId ? emp.projectCostCentreId : 'General & administration (no project)')}</p>}
               </div>
               <Field c={ctx} label="Referred By" value={emp.referredBy} editKey="referredBy" />
               <Field c={ctx} label="Previous Employer" value={emp.previousEmployer} editKey="previousEmployer" />
