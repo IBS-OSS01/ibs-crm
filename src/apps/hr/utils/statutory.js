@@ -167,6 +167,19 @@ const NEW_SLABS = [[400000, 0], [800000, 5], [1200000, 10], [1600000, 15], [2000
 const OLD_SLABS = [[250000, 0], [500000, 5], [1000000, 20], [Infinity, 30]]
 const slabTax = (income, slabs) => { let prev = 0, tax = 0; for (const [cap, pct] of slabs) { if (income > prev) tax += (Math.min(income, cap) - prev) * pct / 100; prev = cap } return tax }
 
+// Full working of the annual tax: taxable income, tax before surcharge and cess, surcharge, 4% cess, total (whole rupees, as on the payslip).
+export function taxBreakdown(income, regime, declared = 0) {
+  const old = regime === 'old'
+  const taxable = Math.max(0, num(income) - (old ? 50000 + num(declared) : 75000))
+  let tax = slabTax(taxable, old ? OLD_SLABS : NEW_SLABS)
+  if (old) { if (taxable <= 500000) tax = 0 }
+  else if (taxable <= 1200000) tax = 0
+  else tax = Math.min(tax, taxable - 1200000)          // marginal relief just above ₹12 lakh
+  const surchargePct = taxable > 20000000 ? 25 : taxable > 10000000 ? 15 : taxable > 5000000 ? 10 : 0
+  const baseTax = rnd(tax), surcharge = rnd(tax * surchargePct / 100), cess = rnd((baseTax + surcharge) * 0.04)
+  return { taxable, baseTax, surcharge, surchargePct, cess, total: baseTax + surcharge + cess, standardDeduction: old ? 50000 : 75000 }
+}
+
 export function annualTax(income, regime, declared = 0) {
   const old = regime === 'old'
   const taxable = Math.max(0, num(income) - (old ? 50000 + num(declared) : 75000))

@@ -2,6 +2,7 @@
 // net pay in words, TDS working and tax paid by month. pdf-lib is loaded on demand; standard fonts only print Latin-1,
 // so the rupee sign is not used (amounts are plain numbers, as on the greytHR slip).
 import { amountInWords } from '../../finance/utils/indiaConstants.js'
+import { tdsWorking } from './tdsWorking.js'
 
 const A4 = [595.28, 841.89]
 const M = 30
@@ -57,20 +58,20 @@ export async function downloadPayslip(slip, emp = {}, companyId = 'UIPL') {
   const { downloadPdf } = await import('../../finance/utils/invoicePdf.js')
   let company = {}
   try { const d = await getDoc(doc(db, 'company_settings', companyId)); if (d.exists()) company = d.data() } catch { /* header falls back to blank */ }
-  const fyTds = {}
+  const fyTds = {}, fySlips = []
   try {
     const snap = await getDocs(query(collection(db, 'hr_salary_slips'), where('employeeId', '==', slip.employeeId)))
-    snap.forEach(d => { const s = d.data(); fyTds[s.month] = num(s.tdsEmployee) || num(s.greythrReference?.tds) })
-  } catch { /* tax-paid grid is optional */ }
+    snap.forEach(d => { const s = d.data(); fySlips.push({ id: d.id, ...s }); fyTds[s.month] = num(s.tdsEmployee) || num(s.greythrReference?.tds) })
+  } catch { /* tax-paid grid and tax working are optional */ }
   fyTds[slip.month] = num(slip.tdsEmployee) || num(slip.greythrReference?.tds)
   let logo = null
   try { logo = await logoPng(company.logoDataUrl) } catch { /* optional */ }
-  const bytes = await buildPayslipPdf({ logo, company, emp, slip, fyTds })
+  const bytes = await buildPayslipPdf({ logo, company, emp, slip, fyTds, fySlips })
   downloadPdf(bytes, `Payslip_${slip.month}_${(slip.employeeName || 'employee').replace(/\s+/g, '_')}.pdf`)
 }
 
-// company: { legalName, address, city, state, pincode }   fyTds: { 'YYYY-MM': amount }   logo: from brandLogo.logoPng
-export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, slip, fyTds: allTds = {} }) {
+// company: { legalName, address, city, state, pincode }   fyTds: { 'YYYY-MM': amount }   fySlips: this employee's slips (tax working)   logo: from brandLogo.logoPng
+export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, slip, fyTds: allTds = {}, fySlips = [] }) {
   // Tax-paid grid runs only up to the month of this payslip: a payslip never shows tax of later months
   const fyTds = Object.fromEntries(Object.entries(allTds).filter(([m]) => m <= slip.month))
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
@@ -85,6 +86,7 @@ export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, sli
     const s = clean(t); const w = f.widthOfTextAtSize(s, size)
     page.drawText(s, { x: align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, y, size, font: f, color })
   }
+  const fit = (t, maxW, size = 9) => { const w = serif.widthOfTextAtSize(clean(t), size); return w > maxW ? Math.max(6, size * maxW / w) : size }
   const box = (x, y, w, h, fill) => page.drawRectangle({ x, y, width: w, height: h, borderColor: edge, borderWidth: 0.6, ...(fill ? { color: fill } : {}) })
   const ln = (x1, y1, x2, y2) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.5, color: edge })
 
@@ -101,13 +103,13 @@ export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, sli
   y -= 66
 
   // employee box
-  const left = [['Name:', (slip.employeeName || emp.name || '').toUpperCase()], ['Joining Date:', emp.joinDate || ''], ['Designation:', emp.designation || ''], ['Department:', emp.department || ''], ['Location:', emp.location || emp.city || ''],
+  const left = [['Name:', (slip.employeeName || emp.name || '').toUpperCase()], ['Joining Date:', emp.joinDate || ''], ['Designation:', emp.designation || ''], ['Department:', emp.department || ''], ['Location:', emp.location || emp.city || company.city || ''],
     ['Effective Work Days:', String(Math.max(0, num(slip.greythrReference?.dim || new Date(y0, m0, 0).getDate()) - num(slip.ncpDays)))], ['LOP:', String(num(slip.ncpDays))]]
   const right = [['Employee No:', emp.employeeNo || ''], ['Bank Name:', emp.bankName || ''], ['Bank Account No:', mask(emp.bankAccountNo)], ['PAN Number:', emp.panNumber || emp.pan || ''], ['PF No:', emp.pfMemberId || ''], ['PF UAN:', emp.uan || '']]
   const rows = Math.max(left.length, right.length), bh = rows * 13 + 8
   box(M, y - bh, W, bh); ln(M + W * 0.5, y, M + W * 0.5, y - bh)
-  left.forEach(([k, v], i) => { text(k, M + 6, y - 13 - i * 13); text(v, M + 150, y - 13 - i * 13) })
-  right.forEach(([k, v], i) => { text(k, M + W * 0.5 + 6, y - 13 - i * 13); text(v, M + W * 0.5 + 120, y - 13 - i * 13) })
+  left.forEach(([k, v], i) => { text(k, M + 6, y - 13 - i * 13); text(v, M + 150, y - 13 - i * 13, { size: fit(v, W * 0.5 - 156) }) })
+  right.forEach(([k, v], i) => { text(k, M + W * 0.5 + 6, y - 13 - i * 13); text(v, M + W * 0.5 + 120, y - 13 - i * 13, { size: fit(v, W * 0.5 - 126) }) })
   y -= bh + 12
 
   // earnings | deductions
@@ -128,9 +130,67 @@ export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, sli
   if (L.note) { text(L.note, M + 4, y, { size: 8, f: font, color: grey }); y -= 12 }
   y -= 6
 
-  // TDS working (only when the slip carries one)
+  // tax paid by month (also feeds the tax working: tax deducted till date)
+  const fyStart = m0 >= 4 ? y0 : y0 - 1
+  const monthKey = (i) => { const mm = ((i + 3) % 12) + 1; return `${mm >= 4 ? fyStart : fyStart + 1}-${String(mm).padStart(2, '0')}` }
+  const any = FY_ORDER.some((_, i) => num(fyTds[monthKey(i)]))
+  const taxGrid = (x0, w) => {
+    box(x0, y - 14, w, 14, rgb(0.93, 0.93, 0.93)); text('Tax Paid Details', x0 + w / 2, y - 10, { f: serifB, align: 'center' }); y -= 14
+    for (let r = 0; r < 2; r++) {
+      const cw = w / 6; box(x0, y - 14, w, 14); box(x0, y - 28, w, 14)
+      for (let c = 0; c < 6; c++) {
+        const i = r * 6 + c, mk = monthKey(i)
+        text(FY_ORDER[i], x0 + c * cw + cw / 2, y - 10, { size: 8.5, f: serifB, align: 'center' })
+        text(fyTds[mk] !== undefined ? String(Math.round(num(fyTds[mk]))) : '', x0 + c * cw + cw / 2, y - 24, { size: 8.5, align: 'center' })
+        if (c > 0) { ln(x0 + c * cw, y, x0 + c * cw, y - 28) }
+      }
+      y -= 28
+    }
+  }
+
+  // TDS working: annualised from the slip's own itemised earnings; left out (never guessed) when the month has no itemised breakup
+  let fy = fySlips
+  if (!fy.length) fy = Object.entries(allTds).filter(([m]) => m < slip.month).map(([month, amt]) => ({ employeeId: slip.employeeId, month, tdsEmployee: amt, breakdownIncomplete: true }))
+  const tw = tdsWorking({ slip, emp, fySlips: fy })
   const tp = slip.tdsProjection
-  if (tp) {
+  let gridDone = false
+  if (tw) {
+    const top = y
+    box(M, y - 16, W, 16, rgb(0.8, 0.8, 0.8)); text('TDS Details', cx, y - 11, { f: serifB, align: 'center' }); y -= 16
+    const lw = W * 0.585, rx = M + W * 0.6, rw = W * 0.4, rh = 14.5
+    // left: description | gross | exempt | taxable
+    const c1 = M + lw * 0.615, c2 = M + lw * 0.81
+    const lrows = [...tw.rows.map(r => [r.name, r.gross, r.exempt, r.taxable])]
+    if (tw.meal) lrows.push(['LESS: MEAL COUPON RECOVERY', null, null, -tw.meal])
+    let ly = y
+    box(M, ly - rh, lw, rh); text('Description', M + 4, ly - 10.5, { size: 8.5, f: serifB }); text('Gross', c1 - 4, ly - 10.5, { size: 8.5, f: serifB, align: 'right' }); text('Exempt', c2 - 4, ly - 10.5, { size: 8.5, f: serifB, align: 'right' }); text('Taxable', M + lw - 4, ly - 10.5, { size: 8.5, f: serifB, align: 'right' })
+    ly -= rh
+    lrows.forEach(([k, g, e, t]) => {
+      box(M, ly - rh, lw, rh)
+      text(k, M + 4, ly - 10.5, { size: 8 })
+      if (g !== null) text(money(g), c1 - 4, ly - 10.5, { size: 8.5, align: 'right' })
+      if (e !== null) text(money(e), c2 - 4, ly - 10.5, { size: 8.5, align: 'right' })
+      text(money(t), M + lw - 4, ly - 10.5, { size: 8.5, align: 'right' })
+      ly -= rh
+    })
+    ly -= 6
+    box(M, ly - rh, lw, rh); text('Deduction Under Chapter VI-A', M + lw / 2, ly - 10.5, { size: 8.5, align: 'center' }); ly -= rh
+    tw.viA.forEach(([k, v]) => { box(M, ly - rh, lw, rh); text(k, M + 4, ly - 10.5, { size: 8.5 }); text(money(v), M + lw - 4, ly - 10.5, { size: 8.5, align: 'right' }); ly -= rh })
+    // right: Income Tax Deduction
+    const B = tw.box
+    const rrows = [['Income after Section 10 Exemption', B.incomeAfterExemption], ['Profession Tax', B.professionTax], ['Standard Deduction', B.standardDeduction], ['Total VI A Deduction', B.totalViA], ['Taxable Income', B.taxableIncome], ['Total Tax', B.totalTax], ['Surcharge', B.surcharge], ['Education Cess', B.cess], ['Tax Deducted (Previous Employer)', B.prevEmployerTds], ['Tax Deducted Till Date', B.tillDate], ['Tax to be Deducted', B.toBeDeducted], ['Monthly Projected Tax', B.monthlyProjected]]
+    let ry = top
+    box(rx, ry - 16, rw, 16, rgb(0.93, 0.93, 0.93)); text('Income Tax Deduction', rx + rw / 2, ry - 11, { f: serifB, align: 'center' }); ry -= 16
+    rrows.forEach(([k, v]) => { box(rx, ry - rh, rw, rh); text(k, rx + 4, ry - 10.5, { size: 8 }); text(money(v), rx + rw - 4, ry - 10.5, { size: 8.5, align: 'right' }); ry -= rh })
+    y = ry - 8
+    if (any) { taxGrid(rx, rw); gridDone = true }
+    y = Math.min(ly, y) - 10
+    const foot = [`Regime: ${tw.regime === 'old' ? 'Old' : 'New'} tax regime. Projection assumes this month's regular pay continues for the remaining ${tw.monthsLeft} month(s) including this one; one-time earnings are taken as paid.`, "'Tax to be Deducted' is the year's tax less tax already deducted."]
+    if (tw.mismatch !== null) foot.push(`Tax deducted this month per payroll: ${money(tw.mismatch)}. It differs from the schedule above (computed ${money(B.monthlyProjected)}); payroll CA to confirm.`)
+    foot.push(...tw.notes)
+    foot.forEach(t => { text(t, M + 4, y - 8, { size: 7, f: font, color: grey }); y -= 10 })
+    y -= 12
+  } else if (tp) {
     box(M, y - 16, W, 16, rgb(0.8, 0.8, 0.8)); text('TDS Details', cx, y - 11, { f: serifB, align: 'center' }); y -= 16
     const items = [['Projected income for the year', tp.income], ['Taxable income (after standard deduction' + (slip.tdsRegime === 'old' ? ' and declared deductions' : '') + ')', tp.taxable], ['Total tax for the year (incl. 4% cess)', tp.annualTax], ['Tax deducted till date (incl. earlier employer)', tp.alreadyDeducted], ['Tax to be deducted in the remaining months', Math.max(0, tp.annualTax - tp.alreadyDeducted)], ['TDS this month', slip.tdsEmployee]]
     box(M, y - items.length * 14 - 6, W, items.length * 14 + 6)
@@ -139,26 +199,11 @@ export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, sli
     text(`Regime: ${slip.tdsRegime === 'old' ? 'Old' : 'New'} tax regime. Projection assumes this month's pay continues for the remaining ${tp.monthsLeft} month(s) including this one.`, M + 4, y - 11, { size: 7.5, f: font, color: grey })
     y -= 22
   }
-  // tax paid by month
-  const fyStart = m0 >= 4 ? y0 : y0 - 1
-  const monthKey = (i) => { const mm = ((i + 3) % 12) + 1; return `${mm >= 4 ? fyStart : fyStart + 1}-${String(mm).padStart(2, '0')}` }
-  const any = FY_ORDER.some((_, i) => num(fyTds[monthKey(i)]))
-  if (any) {
-    box(M, y - 14, W, 14, rgb(0.93, 0.93, 0.93)); text('Tax Paid Details', cx, y - 10, { f: serifB, align: 'center' }); y -= 14
-    for (let r = 0; r < 2; r++) {
-      const cw = W / 6; box(M, y - 14, W, 14); box(M, y - 28, W, 14)
-      for (let c = 0; c < 6; c++) {
-        const i = r * 6 + c, mk = monthKey(i)
-        text(FY_ORDER[i], M + c * cw + cw / 2, y - 10, { size: 8.5, f: serifB, align: 'center' })
-        text(fyTds[mk] !== undefined ? String(Math.round(num(fyTds[mk]))) : '', M + c * cw + cw / 2, y - 24, { size: 8.5, align: 'center' })
-        if (c > 0) { ln(M + c * cw, y, M + c * cw, y - 28) }
-      }
-      y -= 28
-    }
-    y -= 8
-  }
+  if (any && !gridDone) { taxGrid(M, W); y -= 8 }
   text('Remarks:', M, y - 8, { f: serifB }); ln(M, y - 14, M + W, y - 14)
   text('This is a computer generated payslip and does not require a signature', cx, y - 28, { size: 8, color: grey, align: 'center' })
+  const pd = new Date(); const pdt = `${String(pd.getDate()).padStart(2, '0')} ${MONTH_NAMES[pd.getMonth()].slice(0, 3)} ${pd.getFullYear()}, ${pd.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()}`
+  text(`Print Date:${pdt}`, M, M - 8, { size: 8, f: font, color: ink })
   void bold
   return doc.save()
 }
