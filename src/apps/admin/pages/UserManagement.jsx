@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { initializeApp, getApps } from 'firebase/app'
 import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth'
-import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from '../../../lib/cachedFirestore'
+import { collection, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc } from '../../../lib/cachedFirestore'
 import { auth, db, firebaseConfig } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { ensureDefaultRoles } from '../defaultRoles'
@@ -48,6 +48,22 @@ export default function UserManagement() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [searchQ, setSearchQ] = useState('')
+  // Extra contractor organisations an admin has added (company_settings/contractors). UIPL and Wayzim are built in.
+  const [extraOrgs, setExtraOrgs] = useState([])
+  const [newOrg, setNewOrg] = useState('')
+  useEffect(() => { getDoc(doc(db, 'company_settings', 'contractors')).then(d => setExtraOrgs(d.exists() ? (d.data().names || []) : [])).catch(() => {}) }, [])
+  const orgOptions = [...new Set([...COMPANIES, ...extraOrgs, ...users.map(u => u.organisation).filter(Boolean)])]
+  const addOrg = async () => {
+    const name = newOrg.trim().replace(/\s+/g, ' ')
+    if (!name) return
+    if (name.length > 60) { setError('Organisation name is too long (60 characters max).'); return }
+    if (orgOptions.some(o => o.toLowerCase() === name.toLowerCase())) { setError('That organisation is already in the list.'); return }
+    try {
+      const names = [...extraOrgs, name]
+      await setDoc(doc(db, 'company_settings', 'contractors'), { names })
+      setExtraOrgs(names); setForm(f => ({ ...f, organisation: name })); setNewOrg(''); setError('')
+    } catch (e) { console.error(e); setError('Could not save the organisation: ' + (e.message || e)) }
+  }
 
   const isAdmin = userProfile?.role === 'admin'
 
@@ -345,8 +361,12 @@ export default function UserManagement() {
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Employed by</label>
               <select value={form.organisation || 'UIPL'} onChange={e => setForm(f => ({ ...f, organisation: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                {COMPANIES.map(c => <option key={c} value={c}>{companyLabel(c)}{c !== 'UIPL' ? ' (contractor)' : ''}</option>)}
+                {orgOptions.map(c => <option key={c} value={c}>{companyLabel(c)}{c !== 'UIPL' ? ' (contractor)' : ''}</option>)}
               </select>
+              <div className="flex gap-2 mt-2">
+                <input value={newOrg} onChange={e => setNewOrg(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addOrg() } }} placeholder="Add another contractor organisation" maxLength={60} className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+                <button type="button" onClick={addOrg} className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg">+ Add</button>
+              </div>
               <p className="text-xs text-slate-400 mt-1">Anyone not employed by UIPL is left out of HR compliance: no privacy-notice prompt and no two-step sign-in.</p>
             </div>
             <div className="col-span-2 flex gap-3">
