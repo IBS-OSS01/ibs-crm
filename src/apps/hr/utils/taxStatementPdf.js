@@ -1,6 +1,6 @@
 // Annual salary & tax statement for one employee and financial year. A summary built from this system's salary slips;
 // NOT the TRACES Form 16 (Part A needs the filed quarterly TDS returns). pdf-lib is loaded on demand.
-import { annualTax, fyStartYear } from './statutory.js'
+import { annualTax, fyStartYear, slipGross } from './statutory.js'
 
 const A4 = [595.28, 841.89]
 const M = 30
@@ -11,8 +11,8 @@ const money = (n) => num(n).toLocaleString('en-IN', { minimumFractionDigits: 2, 
 export function taxStatementData(emp, slips, fy) {
   const from = `${fy}-04`, to = `${fy + 1}-03`
   const rows = slips.filter(s => s.month >= from && s.month <= to).sort((a, b) => a.month.localeCompare(b.month)).map(s => {
-    const gross = s.breakdownIncomplete ? Math.max(num(s.baseSalary), num(emp.salary)) : num(s.baseSalary)
-    return { month: s.month, gross, pf: num(s.pfEmployee) || num(s.greythrReference?.pf), pt: num(s.ptEmployee), tds: num(s.tdsEmployee) || num(s.greythrReference?.tds), net: num(s.netSalary), approx: !!s.breakdownIncomplete }
+    const gross = slipGross(s, emp)
+    return { month: s.month, gross, pf: num(s.pfEmployee) || num(s.greythrReference?.pf), pt: num(s.ptEmployee), tds: num(s.tdsEmployee) || num(s.greythrReference?.tds), net: num(s.netSalary), approx: !!s.breakdownIncomplete && !(Array.isArray(s.earnings) && s.earnings.length) }
   })
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0)
   const gross = sum('gross') + num(emp.prevEmployerIncome)

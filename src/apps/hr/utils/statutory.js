@@ -64,6 +64,16 @@ export const pfAdminCharge = (slips, s) => {
 // Month totals from salary slips — what a payroll journal needs.
 // What a slip means for the books. Slips calculated here carry every figure; slips imported from greytHR keep only the basic in baseSalary, with PF / TDS / reimbursements
 // in greythrReference and one lump of deductions - so gross is net pay plus everything deducted, and PF / TDS are lifted out of the lump.
+// Gross pay of a slip: sum of the itemised earnings when present (includes reimbursements), else baseSalary.
+export function slipGross(s, emp) {
+  const e = Array.isArray(s.earnings) ? s.earnings.reduce((t, x) => t + num(x.amount), 0) : 0
+  if (e > 0) return e
+  return s.breakdownIncomplete ? Math.max(num(s.baseSalary), num(emp?.salary)) : num(s.baseSalary)
+}
+export function slipReimbursement(s) {
+  return Array.isArray(s.earnings) ? s.earnings.filter(x => /reimb/i.test(x.name || '')).reduce((t, x) => t + num(x.amount), 0) : 0
+}
+
 export function slipFigures(x) {
   const ref = x.greythrReference
   if (!ref) return { gross: num(x.baseSalary), pf: num(x.pfEmployee), tds: num(x.tdsEmployee), other: num(x.deductions) }

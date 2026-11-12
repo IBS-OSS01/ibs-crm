@@ -1,3 +1,4 @@
+import { slipGross } from './statutory.js'
 // Statutory due dates for one financial year (April of `fy` to March of fy+1). These are the usual central-law dates; the state
 // Professional Tax day differs by state and is a setting. Ask your CA to confirm before relying on them for a filing.
 const pad = (n) => String(n).padStart(2, '0')
@@ -77,7 +78,7 @@ export function quarter24Q(fy, q, slips, emps, filings) {
   for (const s of slips) {
     if (!months.includes(s.month)) continue
     const r = byEmp.get(s.employeeId) || { gross: 0, tds: 0, months: 0 }
-    r.gross += n(s.breakdownIncomplete ? Math.max(n(s.baseSalary), n(emps.find(e => e.id === s.employeeId)?.salary)) : s.baseSalary); r.tds += n(s.tdsEmployee || s.greythrReference?.tds); r.months += 1
+    r.gross += slipGross(s, emps.find(e => e.id === s.employeeId)); r.tds += n(s.tdsEmployee || s.greythrReference?.tds); r.months += 1
     byEmp.set(s.employeeId, r)
   }
   const rows = [...byEmp.entries()].map(([id, r]) => { const e = emps.find(x => x.id === id) || {}; return { id, name: e.name || id, pan: e.panNumber || e.pan || '', ...r } }).sort((a, b) => a.name.localeCompare(b.name))

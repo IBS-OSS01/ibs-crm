@@ -2,7 +2,7 @@ import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where } from '../../../lib/cachedFirestore'
-import { computeStatutory, computePT, computeTds, fyStartYear, mergeStatutory } from '../utils/statutory.js'
+import { computeStatutory, computePT, computeTds, fyStartYear, mergeStatutory, slipGross, slipReimbursement } from '../utils/statutory.js'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
@@ -185,6 +185,7 @@ export default function Salary() {
               <tr>
                 <th className="text-left px-4 py-3">Employee</th>
                 <th className="text-right px-4 py-3">Base</th>
+                <th className="text-right px-4 py-3" title="Expense reimbursement paid with salary (part of gross)">Reimb.</th>
                 <th className="text-right px-4 py-3">PF</th>
                 <th className="text-right px-4 py-3">ESIC</th>
                 <th className="text-right px-4 py-3" title="Professional tax">PT</th>
@@ -200,11 +201,12 @@ export default function Salary() {
               {slips.map(slip => (
                 <tr key={slip.id}>
                   <td className="px-4 py-3 font-medium text-slate-800">{slip.employeeName}</td>
-                  <td className="px-4 py-3 text-right text-slate-600">₹{(slip.baseSalary || 0).toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 text-right text-slate-600" title={Array.isArray(slip.earnings) ? `Gross ₹${slipGross(slip).toLocaleString('en-IN')}` : ''}>₹{(slip.baseSalary || 0).toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 text-right text-slate-600">{slipReimbursement(slip) ? `₹${slipReimbursement(slip).toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-slate-600" title={slip.pfEmployee ? `Employer also pays ₹${(slip.pfEmployerEps || 0) + (slip.pfEmployerEpf || 0)} + EDLI ₹${slip.pfEdli || 0}` : ''}>{slip.pfEmployee ? `₹${slip.pfEmployee.toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-slate-600" title={slip.esicEmployer ? `Employer also pays ₹${slip.esicEmployer}` : ''}>{slip.esicEmployer ? `₹${(slip.esicEmployee || 0).toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-slate-600">{slip.ptEmployee ? `₹${slip.ptEmployee.toLocaleString('en-IN')}` : '—'}</td>
-                  <td className="px-4 py-3 text-right text-slate-600" title={slip.tdsProjection ? `${slip.tdsRegime} regime · projected income ₹${slip.tdsProjection.income.toLocaleString('en-IN')} · annual tax ₹${slip.tdsProjection.annualTax.toLocaleString('en-IN')} · already deducted ₹${slip.tdsProjection.alreadyDeducted.toLocaleString('en-IN')} · ${slip.tdsProjection.monthsLeft} month(s) left` : ''}>{slip.tdsEmployee ? `₹${slip.tdsEmployee.toLocaleString('en-IN')}` : '—'}</td>
+                  <td className="px-4 py-3 text-right text-slate-600" title={slip.tdsProjection ? `${slip.tdsRegime} regime · projected income ₹${slip.tdsProjection.income.toLocaleString('en-IN')} · annual tax ₹${slip.tdsProjection.annualTax.toLocaleString('en-IN')} · already deducted ₹${slip.tdsProjection.alreadyDeducted.toLocaleString('en-IN')} · ${slip.tdsProjection.monthsLeft} month(s) left` : ''}>{(slip.tdsEmployee || slip.greythrReference?.tds) ? `₹${(slip.tdsEmployee || slip.greythrReference.tds).toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-red-600">
                     {editingId === slip.id ? (
                       <input type="number" value={editForm.deductions} onChange={e => setEditForm(p => ({ ...p, deductions: e.target.value }))}
