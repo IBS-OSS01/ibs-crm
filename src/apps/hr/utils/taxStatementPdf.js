@@ -75,7 +75,8 @@ export async function downloadTaxStatement(slip, emp = {}, companyId = 'UIPL') {
   try { const d = await getDoc(doc(db, 'company_settings', companyId)); if (d.exists()) company = d.data() } catch { /* blank header */ }
   const slips = []
   const snap = await getDocs(query(collection(db, 'hr_salary_slips'), where('employeeId', '==', slip.employeeId)))
-  snap.forEach(d => slips.push(d.data()))
+  // the statement runs up to the month of the slip it was opened from: later months are not shown
+  snap.forEach(d => { const s = d.data(); if (!s.month || s.month <= slip.month) slips.push(s) })
   let logo = null
   try { logo = await logoPng(company.logoDataUrl) } catch { /* optional */ }
   const fy = fyStartYear(slip.month)
