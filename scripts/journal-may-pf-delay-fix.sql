@@ -1,0 +1,2 @@
+UPDATE docs SET data=json_set(data,'$.memo','Zoho Books journal 514 — PF delayed payment charges (damages 98 + interest 1,497), May challan paid 17 Jun 2026','$.lines[0].debit',1595,'$.lines[1].credit',1595), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='Kq7ZpW3mXn5RtB8vLc2D';
+INSERT INTO colstamp (col,u) VALUES ('finance_journal_entries',CAST(strftime('%s','now') AS INTEGER)*1000) ON CONFLICT(col) DO UPDATE SET u=MAX(colstamp.u+1,excluded.u);

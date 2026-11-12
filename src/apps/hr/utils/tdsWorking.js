@@ -60,7 +60,7 @@ export function tdsWorking({ slip, emp = {}, fySlips = [] }) {
   const currentOneTime = Object.values(oneTimeNow).reduce((t, v) => t + v, 0)
   const beforeThisMonth = taxBreakdown(incomeAfter - pt - currentOneTime, regime, declared)
   const tillDate = prior.reduce((t, s) => t + slipTds(s), 0)
-  const toBe = Math.max(0, full.total - tillDate - prevTds)
+  const toBe = full.total   // greytHR prints the full annual tax here
   const regularPart = Math.max(0, beforeThisMonth.total - tillDate - prevTds)
   const monthly = Math.max(0, rnd(regularPart / monthsLeft) + (full.total - beforeThisMonth.total))
   const deducted = slipTds(slip)

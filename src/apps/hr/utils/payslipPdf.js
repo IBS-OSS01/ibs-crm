@@ -185,7 +185,7 @@ export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, sli
     y = ry - 8
     if (any) { taxGrid(rx, rw); gridDone = true }
     y = Math.min(ly, y) - 10
-    const foot = [`Regime: ${tw.regime === 'old' ? 'Old' : 'New'} tax regime. Projection assumes this month's regular pay continues for the remaining ${tw.monthsLeft} month(s) including this one; one-time earnings are taken as paid.`, "'Tax to be Deducted' is the year's tax less tax already deducted."]
+    const foot = [`Regime: ${tw.regime === 'old' ? 'Old' : 'New'} tax regime. Projection assumes this month's regular pay continues for the remaining ${tw.monthsLeft} month(s) including this one; one-time earnings are taken as paid.`, "'Tax to be Deducted' is the total tax for the year, as on greytHR payslips."]
     if (tw.mismatch !== null) foot.push(`Tax deducted this month per payroll: ${money(tw.mismatch)}. It differs from the schedule above (computed ${money(B.monthlyProjected)}); payroll CA to confirm.`)
     foot.push(...tw.notes)
     foot.forEach(t => { text(t, M + 4, y - 8, { size: 7, f: font, color: grey }); y -= 10 })
