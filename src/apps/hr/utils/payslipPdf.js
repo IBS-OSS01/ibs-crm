@@ -70,7 +70,9 @@ export async function downloadPayslip(slip, emp = {}, companyId = 'UIPL') {
 }
 
 // company: { legalName, address, city, state, pincode }   fyTds: { 'YYYY-MM': amount }   logo: from brandLogo.logoPng
-export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, slip, fyTds = {} }) {
+export async function buildPayslipPdf({ logo = null, company = {}, emp = {}, slip, fyTds: allTds = {} }) {
+  // Tax-paid grid runs only up to the month of this payslip: a payslip never shows tax of later months
+  const fyTds = Object.fromEntries(Object.entries(allTds).filter(([m]) => m <= slip.month))
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const doc = await PDFDocument.create()
   const [y0, m0] = slip.month.split('-').map(Number)
