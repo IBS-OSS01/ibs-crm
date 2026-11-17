@@ -3,11 +3,10 @@ import React, { useState, useMemo } from 'react'
 import { useFinanceData } from '../hooks/useFinanceData.js'
 
 // Read-only GST summary for a filing period, built entirely from the General
-// Ledger (finance/utils/ledger.js) — no new data model. Output GST comes from
-// the Sales invoices posted to 2401/2402/2403 (CGST/SGST/IGST). Input GST
-// (1301/1302/1303) will show ₹0 for now: nothing in the app captures GST
-// paid on purchases yet (Payables has no per-line GST breakdown), so this is
-// an honest reflection of what's actually tracked today, not a bug.
+// Ledger (finance/utils/ledger.js, voucherEngine.js) — no new data model.
+// Output GST nets sales invoices (credit to 2401/2402/2403) against credit
+// notes (debit, sales returns). Input GST nets purchase vouchers (debit to
+// 1301/1302/1303) against debit notes (credit, purchase returns).
 const monthStart = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01` }
 import { todayStr } from '../utils/financeConstants.js'
 import { companyLabel, SINGLE_COMPANY } from '../../../lib/companyNames'
@@ -40,8 +39,12 @@ export default function GstFiling() {
     return totals
   }, [allLines, company, from, to])
 
-  const outputRows = Object.entries(OUTPUT_CODES).map(([code, label]) => ({ code, label, amount: periodTotals[code]?.credit || 0 }))
-  const inputRows  = Object.entries(INPUT_CODES).map(([code, label]) => ({ code, label, amount: periodTotals[code]?.debit || 0 }))
+  // Net each side against its own reversals: a credit note debits 2401/2402/2403
+  // (reversing output tax on a sales return), a debit note credits 1301/1302/1303
+  // (reversing input tax on a purchase return) — both must be subtracted here or
+  // returned goods keep inflating the GST payable shown on this report.
+  const outputRows = Object.entries(OUTPUT_CODES).map(([code, label]) => ({ code, label, amount: (periodTotals[code]?.credit || 0) - (periodTotals[code]?.debit || 0) }))
+  const inputRows  = Object.entries(INPUT_CODES).map(([code, label]) => ({ code, label, amount: (periodTotals[code]?.debit || 0) - (periodTotals[code]?.credit || 0) }))
   const totalOutput = outputRows.reduce((s, r) => s + r.amount, 0)
   const totalInput  = inputRows.reduce((s, r) => s + r.amount, 0)
   const netPayable  = totalOutput - totalInput
@@ -116,7 +119,6 @@ export default function GstFiling() {
               </tr>
             </tfoot>
           </table>
-          <p className="px-4 py-2 text-xs text-slate-400 border-t border-slate-100">Purchases/Payables don't capture a GST breakdown yet, so this stays ₹0 for now.</p>
         </div>
       </div>
 
