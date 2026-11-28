@@ -74,9 +74,12 @@ export function collectMovements({
       const q = num(ln.qty); const taxable = num(ln.taxable ?? (num(ln.qty) * num(ln.rate)))
       if (!q && !taxable) return
       const costTax = doc.itcEligible === false ? num(ln.cgst) + num(ln.sgst) + num(ln.igst) : 0   // blocked credit is part of cost
+      // Landed cost (customs duty, import freight) traced to this specific shipment — capitalised into the item's
+      // cost on a purchase, same way a rate-inclusive invoice would be; never applies to sales/returns.
+      const landed = sign > 0 ? num(ln.landedCost) : 0
       push({
         type: sign > 0 ? 'in' : 'out', kind, date: doc[dateField], company: doc.company || 'UIPL', itemId: it.id, warehouseId: whOf(ln.warehouseId || doc.warehouseId), qty: q,
-        value: valueMode === 'fixed' ? r2(taxable + (sign > 0 ? costTax : 0)) : undefined, valueMode, voucherType, voucherNo: doc[numberField] || '', party, source: src, sourceId: doc.id, lineIdx: idx,
+        value: valueMode === 'fixed' ? r2(taxable + (sign > 0 ? costTax : 0) + landed) : undefined, valueMode, voucherType, voucherNo: doc[numberField] || '', party, source: src, sourceId: doc.id, lineIdx: idx,
         poId: doc.purchaseOrderId || '',
       })
     })

@@ -13,7 +13,7 @@ const COMPANY_LABELS = { UIPL: companyLabel('UIPL'), Wayzim: companyLabel('Wayzi
 const EMPTY = {
   legalName: '', displayName: '', logoDataUrl: '', companyId: '', gstin: '', pan: '', tan: '', tdsPersonName: '', tdsPersonDesignation: '', booksLockedUpTo: '', state: '', stateCode: '',
   address: '', city: '', pincode: '', phone: '', email: '', website: '',
-  bankName: '', bankAccount: '', ifsc: '', bankBranch: '', termsAndConditions: '',
+  bankName: '', bankAccount: '', ifsc: '', bankBranch: '', bankBranchAddress: '', termsAndConditions: '',
 }
 
 const inp = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'
@@ -173,6 +173,7 @@ export default function CompanySettings() {
                 <InfoRow label="Branch" value={d.bankBranch} />
                 <InfoRow label="Account Number" value={d.bankAccount} />
                 <InfoRow label="IFSC Code" value={d.ifsc} />
+                <InfoRow label="Branch Address" value={d.bankBranchAddress} />
               </>
             ) : (
               <p className="text-sm text-slate-400 italic">No bank details added yet</p>
@@ -248,6 +249,7 @@ export default function CompanySettings() {
         <div><label className={lbl}>Branch</label><input className={inp} value={form.bankBranch} onChange={f('bankBranch')} /></div>
         <div><label className={lbl}>Account Number</label><input className={inp} value={form.bankAccount} onChange={f('bankAccount')} /></div>
         <div><label className={lbl}>IFSC Code</label><input className={inp} value={form.ifsc} onChange={f('ifsc')} /></div>
+        <div className="col-span-2"><label className={lbl}>Branch Address <span className="text-slate-400">(shown on invoices, under the bank details)</span></label><input className={inp} value={form.bankBranchAddress || ''} onChange={f('bankBranchAddress')} /></div>
       </div>
 
       <p className="text-xs font-bold uppercase tracking-wide text-blue-600 border-b pb-2">Default Terms &amp; Conditions</p>

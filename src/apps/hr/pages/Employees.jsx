@@ -14,8 +14,8 @@ const emptyForm = {
   name: '', designation: '', department: 'Sales', phone: '', email: '',
   address: '', emergencyContact: '', joinDate: '', salary: '', active: true,
   basicSalary: '', servesCompany: 'UIPL', pfApplicable: false, pfOnActual: false, uan: '', pfMemberId: '', esicApplicable: false, esicIpNumber: '',
-  gender: '', pan: '', ptApplicable: false, ptState: '', ptOverride: '', tdsApplicable: false, taxRegime: 'new', taxDeductionsOld: '', prevEmployerIncome: '', prevEmployerTds: '',
-  userId: '', locationId: '', managerUserId: '', shiftStart: '',
+  gender: '', pan: '', ptApplicable: true, ptState: '', ptOverride: '', tdsApplicable: false, taxRegime: 'new', taxDeductionsOld: '', prevEmployerIncome: '', prevEmployerTds: '',
+  userId: '', locationId: '', managerUserId: '', shiftStart: '', workWeek: '6',
 }
 
 export default function Employees() {
@@ -73,7 +73,7 @@ export default function Employees() {
       basicSalary: e.basicSalary ?? '', servesCompany: e.servesCompany || 'UIPL', pfApplicable: e.pfApplicable === true, pfOnActual: e.pfOnActual === true, uan: e.uan || '', pfMemberId: e.pfMemberId || '',
       esicApplicable: e.esicApplicable === true, esicIpNumber: e.esicIpNumber || '',
       gender: e.gender || '', pan: e.pan || '', ptApplicable: e.ptApplicable === true, ptState: e.ptState || '', ptOverride: e.ptOverride ?? '', tdsApplicable: e.tdsApplicable === true, taxRegime: e.taxRegime === 'old' ? 'old' : 'new', taxDeductionsOld: e.taxDeductionsOld ?? '', prevEmployerIncome: e.prevEmployerIncome ?? '', prevEmployerTds: e.prevEmployerTds ?? '',
-      userId: e.userId || '', locationId: e.locationId || '', managerUserId: e.managerUserId || '', shiftStart: e.shiftStart || '',
+      userId: e.userId || '', locationId: e.locationId || '', managerUserId: e.managerUserId || '', shiftStart: e.shiftStart || '', workWeek: e.workWeek === '5' ? '5' : '6',
     })
     setShowForm(true)
   }
@@ -275,6 +275,11 @@ export default function Employees() {
                 <div><label className="block text-sm font-medium text-slate-700 mb-1">Own shift start (optional)</label>
                   <input type="time" value={form.shiftStart} onChange={e => set('shiftStart', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
                   <p className="text-xs text-slate-400 mt-1">Blank = the location's shift start.</p></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">Working days per week</label>
+                  <select value={form.workWeek} onChange={e => set('workWeek', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="6">6 days (Sunday off)</option>
+                    <option value="5">5 days (Saturday & Sunday off)</option>
+                  </select></div>
               </div>
             </div>
             <div className="flex items-center gap-2 mt-2">

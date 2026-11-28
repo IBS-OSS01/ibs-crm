@@ -44,7 +44,7 @@ export function invoiceModel({ inv, items, seller, gstLines, subTotal, roundOff,
     mode, rows: docRows(items, mode), gstLines, subTotal, roundOff, total, symbol, words: totalInWords ?? amountInWords(total),
     notes: inv.notes || '', terms: inv.termsAndConditions || '',
     extra: inv.isExport ? `Export supply ${inv.exportType === 'WOPAY' ? 'under Letter of Undertaking (LUT) without payment of IGST' : 'with payment of IGST'}${inv.shippingBillNo ? ` - Shipping bill ${inv.shippingBillNo}${inv.shippingBillDate ? ' dt ' + inv.shippingBillDate : ''}` : ''}` : '',
-    bank: seller.bankAccount ? `Bank: ${seller.bankName || ''}  |  A/C ${seller.bankAccount}  |  IFSC ${seller.ifsc || ''}` : '',
+    bank: seller.bankAccount ? { name: seller.bankName || '', branch: seller.bankBranch || '', address: seller.bankBranchAddress || '', account: seller.bankAccount, ifsc: seller.ifsc || '' } : null,
   }
 }
 
@@ -110,8 +110,13 @@ export function docHtml(m, logoHtml = '') {
   ${m.extra ? `<div style="margin-top:10px;font-size:11px">${esc(m.extra)}</div>` : ''}
   ${m.notes ? `<h4>Notes</h4><pre>${esc(m.notes)}</pre>` : ''}
   ${m.terms ? `<h4>Terms &amp; Conditions</h4><pre>${esc(m.terms)}</pre>` : ''}
-  ${m.bank ? `<div style="margin-top:14px;font-size:11px;color:#555">${esc(m.bank)}</div>` : ''}
-  <div style="margin-top:46px;display:flex;align-items:flex-end;gap:8px;font-size:13px">Authorized Signature <span style="display:inline-block;width:190px;border-bottom:1px solid #222"></span></div>
+  ${m.bank ? `<div style="margin-top:16px;padding:10px 14px;background:#f2f7fb;border:1px solid #cfe0ec;border-radius:6px;font-size:11px;line-height:1.7">
+    <b style="color:#1a4971">Bank Details for Payment</b><br>
+    ${esc(m.bank.name)}${m.bank.branch ? ', ' + esc(m.bank.branch) : ''}<br>
+    A/C No: <b>${esc(m.bank.account)}</b> &nbsp;|&nbsp; IFSC: <b>${esc(m.bank.ifsc)}</b>
+    ${m.bank.address ? `<br>${esc(m.bank.address)}` : ''}
+  </div>` : ''}
+  <div style="margin-top:20px;font-size:10px;color:#777">This is a digitally generated document and does not require a signature or authorised signatory.</div>
   </body></html>`
 }
 
@@ -146,7 +151,7 @@ export function poHtml(m, logoHtml = '') {
    <td><table style="margin-left:auto;width:260px"><tr><td>Sub Total</td><td class="r">${fmt(m.subTotal)}</td></tr>${m.gstLines.map(g => `<tr><td>${esc(g.label)}</td><td class="r">${fmt(g.amount)}</td></tr>`).join('')}
     ${Math.abs(m.roundOff) > 0.004 ? `<tr><td>Rounding</td><td class="r">${fmt(m.roundOff)}</td></tr>` : ''}
     <tr><td><b>Total</b></td><td class="r"><b>${S}${fmt(m.total)}</b></td></tr></table>
-    <div style="margin-top:46px;text-align:center;color:#555;border-top:1px solid #ccc;padding-top:4px">Authorized Signature</div></td></tr></table></div>
+    <div style="margin-top:46px;text-align:center;color:#999;font-size:9px;border-top:1px solid #ccc;padding-top:4px">This is a digitally generated document and does not require a signature or authorised signatory.</div></td></tr></table></div>
   ${m.annexure ? `<div class="ann"><div style="text-align:right;color:#555;font-size:10px">${esc(m.title)} ${esc(m.number)}</div><h2 style="margin:6px 0 14px;font-size:16px">Annexure A</h2>${annexureHtml(m.annexure)}</div>` : ''}
   </body></html>`
 }

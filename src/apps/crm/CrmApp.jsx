@@ -69,12 +69,12 @@ export default function CRMApp() {
     <div className="flex flex-col sm:flex-row h-full">
 
       {/* ── Mobile: horizontal scroll tab bar ── */}
-      <div className="flex sm:hidden bg-shell overflow-x-auto flex-shrink-0 border-b border-white/10 scrollbar-hide">
+      <div className="flex flex-wrap sm:hidden bg-shell flex-shrink-0 border-b border-white/10">
         {ALL_NAV_VISIBLE.map((item) => (
           <button
             key={item.path}
             onClick={() => navigate(item.path)}
-            className={`flex flex-col items-center flex-shrink-0 px-3 py-2 text-center transition min-w-[60px]
+            className={`flex flex-col items-center px-3 py-2 text-center transition min-w-[60px]
               ${isActive(item.path, item.exact)
                 ? 'border-b-2 border-blue-400 text-blue-300 bg-white/5'
                 : 'text-slate-400 active:bg-white/10'}`}

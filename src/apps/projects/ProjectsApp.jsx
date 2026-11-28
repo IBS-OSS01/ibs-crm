@@ -32,7 +32,7 @@ export default function ProjectsApp() {
 
   return (
     <div className="h-full overflow-auto bg-slate-50 flex flex-col">
-      <div className="flex gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0 overflow-x-auto">
+      <div className="flex flex-wrap gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0">
         {TABS.map(t => (
           <button key={t.path} onClick={() => navigate(t.path)}
             className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${

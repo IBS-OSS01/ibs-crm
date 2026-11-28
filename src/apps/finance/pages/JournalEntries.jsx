@@ -6,6 +6,7 @@ import { collection, getDocs, addDoc, doc, deleteDoc, getCachedSnap, numbered } 
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { companyLabel } from '../../../lib/companyNames'
+import { inputCls } from '../components/FinanceUI.jsx'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const getFY = () => { const d = new Date(); const y = d.getFullYear(); const m = d.getMonth() + 1; const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s + 1).slice(2)}` }
@@ -31,6 +32,7 @@ export default function JournalEntries() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [q, setQ] = useState('')
 
   useEffect(() => { load() }, [])
 
@@ -127,6 +129,9 @@ export default function JournalEntries() {
 
   if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">Loading...</div>
 
+  const filtered = entries.filter(je => !q ||
+    `${je.reference} ${je.referenceNo || ''} ${je.memo || ''} ${je.company}`.toLowerCase().includes(q.toLowerCase()))
+
   return (
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -141,6 +146,8 @@ export default function JournalEntries() {
           </button>
         )}
       </div>
+
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search journal entries — reference, notes, entity..." className={`${inputCls} w-full max-w-md`} />
 
       {success && <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">✅ {success}</div>}
       {!isAdmin && <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 text-sm">Only Admins can post journal entries. You can still view the list below.</div>}
@@ -278,7 +285,7 @@ export default function JournalEntries() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {entries.map(je => (
+            {filtered.map(je => (
               <tr key={je.id}>
                 <td className="px-4 py-3 font-mono text-slate-600">{je.reference}</td>
                 <td className="px-4 py-3 text-slate-500">{je.date}</td>
@@ -295,8 +302,8 @@ export default function JournalEntries() {
                 )}
               </tr>
             ))}
-            {entries.length === 0 && (
-              <tr><td colSpan={isAdmin ? 7 : 6} className="text-center py-8 text-slate-400">No manual journal entries yet.</td></tr>
+            {filtered.length === 0 && (
+              <tr><td colSpan={isAdmin ? 7 : 6} className="text-center py-8 text-slate-400">{q ? 'No journal entries match your search.' : 'No manual journal entries yet.'}</td></tr>
             )}
           </tbody>
         </table>

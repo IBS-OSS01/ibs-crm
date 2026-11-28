@@ -4,12 +4,17 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import ItemsImportModal from './ItemsImportModal'
 import ItemPhotos from '../components/ItemPhotos'
+import { computeStock } from '../../finance/utils/stockEngine.js'
+import { isAccountingInvoice } from '../../finance/utils/ledger.js'
 
+// Qty shown here is the same ledger-derived figure Finance's Stock Summary uses (purchases, sales, adjustments,
+// transfers, consumption — not just what Services itself received), so the two screens can never show different numbers.
 export default function StockLevels() {
   const { userProfile } = useAuth()
   const [stocks, setStocks] = useState([])
   const [warehouses, setWarehouses] = useState([])
   const [items, setItems] = useState([])
+  const [qtyByItem, setQtyByItem] = useState({})   // itemId -> { total, warehouses: { warehouseId: qty } }
   const [selectedWarehouse, setSelectedWarehouse] = useState('all')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -20,24 +25,49 @@ export default function StockLevels() {
 
   const fetchAll = async () => {
     try {
-      const [whSnap, itemSnap, stockSnap] = await Promise.all([
+      const [whSnap, itemSnap, stockSnap, voucherSnap, invoiceSnap, adjSnap, transferSnap, consumptionSnap] = await Promise.all([
         getDocs(collection(db, 'inventory_warehouses')),
         getDocs(collection(db, 'inventory_items')),
         getDocs(collection(db, 'inventory_stocks')),
+        getDocs(collection(db, 'finance_vouchers')),
+        getDocs(collection(db, 'finance_invoices')),
+        getDocs(collection(db, 'inventory_stock_adjustments')),
+        getDocs(collection(db, 'inventory_stock_transfers')),
+        getDocs(collection(db, 'inventory_consumption_requests')),
       ])
-      const whs = [], itms = [], stks = []
+      const whs = [], itms = [], stks = [], vouchers = [], invoices = [], adjustments = [], transfers = [], consumption = []
       whSnap.forEach(d => whs.push({ id: d.id, ...d.data() }))
       itemSnap.forEach(d => itms.push({ id: d.id, ...d.data() }))
       stockSnap.forEach(d => stks.push({ id: d.id, ...d.data() }))
+      voucherSnap.forEach(d => vouchers.push({ id: d.id, ...d.data() }))
+      invoiceSnap.forEach(d => invoices.push({ id: d.id, ...d.data() }))
+      adjSnap.forEach(d => adjustments.push({ id: d.id, ...d.data() }))
+      transferSnap.forEach(d => transfers.push({ id: d.id, ...d.data() }))
+      consumptionSnap.forEach(d => consumption.push({ id: d.id, ...d.data() }))
       setWarehouses(whs)
       setItems(itms)
       setStocks(stks)
+
+      const { summary } = computeStock(
+        { stockItems: itms, warehouses: whs, vouchers, invoices, stockAdjustments: adjustments, stockTransfers: transfers, consumptionRequests: consumption },
+        [], isAccountingInvoice, {}
+      )
+      const byItem = {}
+      summary.forEach(s => {
+        const e = byItem[s.itemId] || (byItem[s.itemId] = { total: 0, warehouses: {} })
+        e.total += s.qty
+        Object.entries(s.warehouses || {}).forEach(([wh, q]) => { e.warehouses[wh] = (e.warehouses[wh] || 0) + q })
+      })
+      setQtyByItem(byItem)
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
   }
 
   const itemOf = (s) => items.find(i => s.sku && i.sku === s.sku)
   const warehouseName = (id) => warehouses.find(w => w.id === id)?.name || id || '—'
+  // computed ledger qty for this row's item at this row's warehouse; 0 when the item never appears in the ledger
+  // (e.g. nothing bought/sold against it yet) rather than falling back to the stale stored counter
+  const qtyOf = (s) => { const it = itemOf(s); if (!it) return s.qty ?? 0; return qtyByItem[it.id]?.warehouses?.[s.locationId] ?? 0 }
 
   const filtered = stocks.filter(s => {
     const matchWh = selectedWarehouse === 'all' || s.locationId === selectedWarehouse
@@ -126,10 +156,10 @@ export default function StockLevels() {
                   <td className="px-4 py-3 text-slate-600">{s.equipmentName || itemOf(s)?.equipmentName || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-600">{s.sku || '—'}</td>
                   <td className="px-4 py-3 text-slate-600">{warehouseName(s.locationId)}</td>
-                  <td className="px-4 py-3 font-bold text-slate-800">{s.qty ?? 0}</td>
+                  <td className="px-4 py-3 font-bold text-slate-800">{qtyOf(s)}</td>
                   <td className="px-4 py-3 text-slate-500">{s.minStock ?? '—'}</td>
                   <td className="px-4 py-3">
-                    {s.minStock && s.qty < s.minStock
+                    {s.minStock && qtyOf(s) < s.minStock
                       ? <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-lg text-xs font-bold">LOW STOCK</span>
                       : <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-lg text-xs font-bold">OK</span>}
                   </td>

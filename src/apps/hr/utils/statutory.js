@@ -68,7 +68,11 @@ export const pfAdminCharge = (slips, s) => {
 export function slipGross(s, emp) {
   const e = Array.isArray(s.earnings) ? s.earnings.reduce((t, x) => t + num(x.amount), 0) : 0
   if (e > 0) return e
-  return s.breakdownIncomplete ? Math.max(num(s.baseSalary), num(emp?.salary)) : num(s.baseSalary)
+  // no itemised earnings: reconstruct from net pay + deductions (same as slipFigures), not a guess from basic/current salary —
+  // a month's net pay can include a large one-time bonus that basic/current salary would miss entirely
+  if (s.greythrReference) return slipFigures(s).gross
+  void emp
+  return num(s.baseSalary)
 }
 export function slipReimbursement(s) {
   return Array.isArray(s.earnings) ? s.earnings.filter(x => /reimb/i.test(x.name || '')).reduce((t, x) => t + num(x.amount), 0) : 0
@@ -163,8 +167,13 @@ export function computePT({ emp, gross, monthIndex, s }) {
 // ₹12,00,000 taxable. Old regime: ₹50,000 standard deduction plus the deductions the employee has declared
 // (80C, 80D, HRA, home-loan interest …, entered as one total), rebate up to ₹5,00,000.
 // ⚠ Surcharge is applied without marginal relief above ₹50 lakh — have the payroll CA review any such case.
-const NEW_SLABS = [[400000, 0], [800000, 5], [1200000, 10], [1600000, 15], [2000000, 20], [2400000, 25], [Infinity, 30]]
-const OLD_SLABS = [[250000, 0], [500000, 5], [1000000, 20], [Infinity, 30]]
+export const NEW_SLABS = [[400000, 0], [800000, 5], [1200000, 10], [1600000, 15], [2000000, 20], [2400000, 25], [Infinity, 30]]
+export const OLD_SLABS = [[250000, 0], [500000, 5], [1000000, 20], [Infinity, 30]]
+// Surcharge (on tax, before cess) and cess — same for both regimes.
+export const SURCHARGE_SLABS = [[5000000, 0], [10000000, 10], [20000000, 15], [Infinity, 25]]
+export const CESS_PCT = 4
+export const REBATE = { new: { taxableLimit: 1200000, amount: 60000 }, old: { taxableLimit: 500000, amount: 12500 } }
+export const STANDARD_DEDUCTION = { new: 75000, old: 50000 }
 const slabTax = (income, slabs) => { let prev = 0, tax = 0; for (const [cap, pct] of slabs) { if (income > prev) tax += (Math.min(income, cap) - prev) * pct / 100; prev = cap } return tax }
 
 // Full working of the annual tax: taxable income, tax before surcharge and cess, surcharge, 4% cess, total (whole rupees, as on the payslip).

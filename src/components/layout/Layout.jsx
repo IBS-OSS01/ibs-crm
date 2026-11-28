@@ -10,7 +10,6 @@ import MeApp from '../../apps/me/MeApp.jsx'
 import ProjectsApp from '../../apps/projects/ProjectsApp.jsx'
 import FinanceApp from '../../apps/finance/FinanceApp.jsx'
 import SalesEngApp from '../../apps/saleseng/SalesEngApp.jsx'
-import TaskQuickAdd from '../tasks/TaskQuickAdd.jsx'
 import PunchBar from '../attendance/PunchBar.jsx'
 import { APP_VERSION_LABEL } from '../../version'
 import { useBrand } from '../../lib/brand.js'
@@ -22,7 +21,6 @@ export default function Layout() {
   const location = useLocation()
   const [installPrompt, setInstallPrompt] = useState(window._pwaInstallPrompt || null)
   const [installed, setInstalled] = useState(false)
-  const [showQuickTask, setShowQuickTask] = useState(false)
 
   useEffect(() => {
     const onReady = () => setInstallPrompt(window._pwaInstallPrompt)
@@ -190,10 +188,6 @@ export default function Layout() {
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <span className="hidden sm:block text-xs text-slate-500">{APP_VERSION_LABEL}</span>
-          <button onClick={() => setShowQuickTask(true)} title="Add Task"
-            className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 hover:bg-green-500 text-white text-xs font-semibold rounded-xl transition">
-            ✅ <span className="hidden sm:inline">+ Task</span>
-          </button>
           {installPrompt && !installed && (
             <button onClick={handleInstall} title="Install app"
               className="flex items-center gap-1 px-2.5 py-1.5 bg-brand-gradient hover:opacity-90 text-white text-xs font-medium rounded-xl transition">
@@ -210,8 +204,6 @@ export default function Layout() {
           </button>
         </div>
       </div>
-
-      {showQuickTask && <TaskQuickAdd onClose={() => setShowQuickTask(false)} />}
 
       <PunchBar />
 

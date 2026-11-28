@@ -15,7 +15,6 @@ const STATUS_META = {
 }
 
 function daysInMonth(year, month) { return new Date(year, month + 1, 0).getDate() }
-function isSunday(year, month, day) { return new Date(year, month, day).getDay() === 0 }
 
 export default function Attendance() {
   const { userProfile } = useAuth()
@@ -127,7 +126,7 @@ export default function Attendance() {
         {Object.entries(STATUS_META).filter(([k]) => k !== '').map(([k, v]) => (
           <span key={k} className={`px-2 py-1 rounded-lg font-medium ${v.bg}`}>{v.label} = {v.full}</span>
         ))}
-        <span className="text-slate-400">Click a day to cycle status. Sundays shown in grey.</span>
+        <span className="text-slate-400">Click a day to cycle status — every day is editable, including Sundays, since site staff may work a Sunday and take a different day off instead.</span>
       </div>
 
       {loading ? <div className="text-slate-400 text-sm">Loading attendance...</div> : (
@@ -147,13 +146,12 @@ export default function Attendance() {
                 const status = records[dateStr]?.status || ''
                 const meta = STATUS_META[status] || STATUS_META['']
                 const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === day
-                const sun = isSunday(year, month, day)
                 return (
-                  <button key={day} onClick={() => !sun && toggle(day)}
+                  <button key={day} onClick={() => toggle(day)}
                     title={`${day} ${MONTHS[month]} — ${meta.full}${records[dateStr]?.punchIn ? ` · in ${new Date(records[dateStr].punchIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${records[dateStr].punchOut ? ` out ${new Date(records[dateStr].punchOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}${records[dateStr].late ? " (late)" : ""}${records[dateStr].overtimeMin > 0 ? ` · ${(records[dateStr].overtimeMin / 60).toFixed(1)}h overtime` : ""}` : ""}`}
-                    className={`relative rounded-lg p-1 text-center transition ${sun ? 'bg-slate-50 cursor-default' : `${meta.bg} hover:opacity-80 cursor-pointer`} ${isToday ? 'ring-2 ring-blue-500' : ''}`}>
+                    className={`relative rounded-lg p-1 text-center transition ${meta.bg} hover:opacity-80 cursor-pointer ${isToday ? 'ring-2 ring-blue-500' : ''}`}>
                     <div className="text-xs text-slate-500">{day}</div>
-                    <div className="text-xs font-bold">{sun ? '—' : meta.label}</div>
+                    <div className="text-xs font-bold">{meta.label}</div>
                   </button>
                 )
               })}

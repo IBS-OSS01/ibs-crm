@@ -1,5 +1,6 @@
 import { DateRange, periodPresets } from '../components/FinanceUI.jsx'
 import React, { useState, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useFinanceData } from '../hooks/useFinanceData.js'
 import { useVoucherModal } from '../components/useVoucherModal.jsx'
 import { companyLabel } from '../../../lib/companyNames'
@@ -10,9 +11,16 @@ const SOURCE_LABELS = {
 }
 
 export default function GeneralLedger() {
-  const [company, setCompany] = useState('UIPL')
-  const [accountCode, setAccountCode] = useState('')
-  const [period, setPeriod] = useState(() => { const p = periodPresets()[4]; return { from: p.from, to: p.to } })     // this year
+  // Deep-linkable from any other report: /finance/gl?account=1100&from=2025-04-01&to=2026-03-31&company=UIPL
+  const [params] = useSearchParams()
+  const [company, setCompany] = useState(params.get('company') || 'UIPL')
+  const [accountCode, setAccountCode] = useState(params.get('account') || '')
+  const [q, setQ] = useState('')
+  const [period, setPeriod] = useState(() => {
+    const qFrom = params.get('from'), qTo = params.get('to')
+    if (qFrom || qTo) return { from: qFrom || '', to: qTo || '' }
+    const p = periodPresets()[4]; return { from: p.from, to: p.to }     // this year
+  })
   const dateFrom = period.from, dateTo = period.to
 
   const { raw, loading, allLines, reload } = useFinanceData()
@@ -29,12 +37,14 @@ export default function GeneralLedger() {
       .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
 
     let running = 0
-    return filtered.map(l => {
+    const withRunning = filtered.map(l => {
       const delta = account.normalBalance === 'debit' ? (l.debit - l.credit) : (l.credit - l.debit)
       running += delta
       return { ...l, running }
     })
-  }, [allLines, raw, account, accountCode, company, dateFrom, dateTo])
+    // Search narrows which rows are shown, but the running balance above already reflects every line in the date range.
+    return q ? withRunning.filter(l => `${l.sourceDocNumber || ''} ${l.description || ''} ${l.sourceType || ''}`.toLowerCase().includes(q.toLowerCase())) : withRunning
+  }, [allLines, raw, account, accountCode, company, dateFrom, dateTo, q])
 
   if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">Loading...</div>
 
@@ -54,11 +64,20 @@ export default function GeneralLedger() {
             </button>
           ))}
         </div>
-        <select value={accountCode} onChange={e => setAccountCode(e.target.value)}
-          className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-64">
-          {(raw?.accounts || []).map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
-        </select>
+        <input
+          list="gl-account-list"
+          defaultValue={account ? `${account.code} — ${account.name}` : ''}
+          onChange={e => {
+            const hit = (raw?.accounts || []).find(a => `${a.code} — ${a.name}` === e.target.value)
+            if (hit) setAccountCode(hit.code)
+          }}
+          placeholder="Choose an account — type to search..."
+          className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-64" />
+        <datalist id="gl-account-list">
+          {(raw?.accounts || []).map(a => <option key={a.code} value={`${a.code} — ${a.name}`} />)}
+        </datalist>
         <DateRange from={period.from} to={period.to} onChange={setPeriod} />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search this account — doc #, description, source..." className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-72" />
       </div>
 
       {(raw?.accounts || []).length === 0 ? (
@@ -95,7 +114,7 @@ export default function GeneralLedger() {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={7} className="text-center py-8 text-slate-400">No activity for this account in {companyLabel(company)}{dateFrom || dateTo ? ' in this date range' : ''}.</td></tr>
+                <tr><td colSpan={7} className="text-center py-8 text-slate-400">{q ? 'No lines match your search.' : `No activity for this account in ${companyLabel(company)}${dateFrom || dateTo ? ' in this date range' : ''}.`}</td></tr>
               )}
             </tbody>
           </table>

@@ -265,9 +265,12 @@ export default function Invoices() {
 
   // The number itself is handed out by the shared counter when the document is saved (so two people can't get the same one);
   // the highest number already in the data only sets where a series that predates the counter carries on from.
+  // Sales Tax Invoices kept the series name Zoho originally used ("UI/SL/") when the books were imported — every other
+  // document type (credit notes, debit notes, purchases...) follows the app's own {company}/{typeCode}/ convention.
+  const SERIES_PREFIX = { 'UIPL|TI': 'UI/SL/' }
   const invoiceSeries = async (company, typeCode) => {
     const fy = getFY()
-    const prefix = `${company}/${typeCode}/${fy}/`
+    const prefix = (SERIES_PREFIX[`${company}|${typeCode}`] || `${company}/${typeCode}/`) + `${fy}/`
     const snap = await getCachedSnap('finance_invoices')
     let max = 0
     snap.forEach(d => {
@@ -456,7 +459,7 @@ export default function Invoices() {
     setInvoices(list => list.map(i => i.id === so.id ? { ...i, items, status: 'closed' } : i)); invalidateFinanceCache(); fd.reload()
   }
 
-  // A4 PDF with an empty digital-signature field at "Authorised Signatory" — sign it with the DSC (token / certificate) in Adobe, then share it
+  // A4 PDF, no signature field — marked "digitally generated, does not require a signature"
   const handlePdf = async (inv) => {
     try {
       const seller = { legalName: inv.sellerName, gstin: inv.sellerGstin, ...sellers[inv.company] }
@@ -651,7 +654,13 @@ export default function Invoices() {
                       <td className="px-3 py-3 space-y-1.5">
                         {stockItems.length > 0 && (
                           <select className={`${inp} text-xs text-slate-500`} value={it.stockItemId || ''} onChange={e => pickStockItem(idx, e.target.value)}><option value="">Type or click to select an item</option>{stockItems.map(x => <option key={x.id} value={x.id}>{x.sku ? `${x.sku} · ` : ''}{x.name}</option>)}</select>)}
-                        <textarea className={`${inp} h-16 resize-none`} value={it.description} onChange={e => updateItem(idx, 'description', e.target.value)} placeholder="Item name and description" />
+                        <textarea
+                          className={`${inp} min-h-[36px] resize-none overflow-hidden`}
+                          rows={1}
+                          ref={(el) => { if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` } }}
+                          value={it.description}
+                          onChange={e => { updateItem(idx, 'description', e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
+                          placeholder="Item name and description" />
                         <div className="flex items-center gap-2">
                           {it.hsnCode ? <span className={`text-[10px] font-bold rounded px-1.5 py-0.5 ${service ? 'bg-green-600 text-white' : 'bg-blue-600 text-white'}`}>{service ? 'SERVICE' : 'GOODS'}</span> : null}
                           <span className="text-xs text-slate-500">{service ? 'SAC' : 'HSN'}:</span>

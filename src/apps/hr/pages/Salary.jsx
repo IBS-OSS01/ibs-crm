@@ -3,15 +3,18 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where } from '../../../lib/cachedFirestore'
 import { computeStatutory, computePT, computeTds, fyStartYear, mergeStatutory, slipGross, slipReimbursement } from '../utils/statutory.js'
+import { addExpenseToSalary } from '../utils/expenseReimbursement.js'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
 
 export default function Salary() {
   const { user, userProfile } = useAuth()
   const navigate = useNavigate()
   const isAdmin = userProfile?.role === 'admin'
+  const canManage = HR_STAFF.includes(userProfile?.role)
 
   const today = new Date()
   const [selYear, setSelYear] = useState(today.getFullYear())
@@ -19,6 +22,7 @@ export default function Salary() {
   const [employees, setEmployees] = useState([])
   const [slips, setSlips] = useState([])
   const [advances, setAdvances] = useState([])
+  const [postedVoucher, setPostedVoucher] = useState(null)
   const [statutory, setStatutory] = useState(mergeStatutory())
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -27,6 +31,8 @@ export default function Salary() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [reimbByEmp, setReimbByEmp] = useState({})
+  const [reimbBusy, setReimbBusy] = useState('')
 
   const monthKey = `${selYear}-${String(selMonth + 1).padStart(2, '0')}`
 
@@ -51,8 +57,33 @@ export default function Salary() {
       const snap = await getDocs(q)
       const data = []; snap.forEach(d => data.push({ id: d.id, ...d.data() }))
       setSlips(data)
+      // Has this month already been posted to the books? If so, disable "Post to books" to avoid a duplicate posting.
+      const vq = query(collection(db, 'finance_vouchers'), where('voucherType', '==', 'payroll'), where('month', '==', monthKey))
+      const vsnap = await getDocs(vq)
+      let posted = null
+      vsnap.forEach(d => { const v = { id: d.id, ...d.data() }; if (v.status !== 'cancelled') posted = v })
+      setPostedVoucher(posted)
+      // Approved expense claims waiting to be added to this month's salary
+      const rq = query(collection(db, 'hr_expenses'), where('status', '==', 'approved'), where('payrollMonth', '==', monthKey))
+      const rsnap = await getDocs(rq)
+      const byEmp = {}
+      rsnap.forEach(d => { const x = { id: d.id, ...d.data() }; (byEmp[x.employeeId] ||= []).push(x) })
+      setReimbByEmp(byEmp)
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
+  }
+
+  const postReimbursements = async (slip) => {
+    const claims = reimbByEmp[slip.employeeId] || []
+    if (!claims.length || !canManage) return
+    setReimbBusy(slip.employeeId); setError(''); setSuccess('')
+    try {
+      let total = 0
+      for (const exp of claims) { await addExpenseToSalary(exp, user); total += Number(exp.amount) || 0 }
+      await loadSlips()
+      setSuccess(`Added ₹${total.toLocaleString('en-IN')} reimbursement(s) to ${slip.employeeName}'s ${MONTHS[selMonth]} ${selYear} salary.`)
+    } catch (err) { setError('Error: ' + err.message) }
+    finally { setReimbBusy('') }
   }
 
   const generatePayroll = async () => {
@@ -147,7 +178,11 @@ export default function Salary() {
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
           {isAdmin && (<>
-            <button onClick={() => navigate('/finance/payroll/post')} className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg">Post to books</button>
+            <button onClick={() => navigate('/finance/payroll/post')} disabled={!!postedVoucher}
+              title={postedVoucher ? `Already posted as ${postedVoucher.voucherNumber} — cancel that voucher in the Day Book to redo it` : ''}
+              className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white">
+              {postedVoucher ? `✓ Posted (${postedVoucher.voucherNumber})` : 'Post to books'}
+            </button>
             <button onClick={() => navigate('/finance/payroll/paid')} className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg">Confirm payments</button>
           </>)}
           {isAdmin && (
@@ -202,7 +237,16 @@ export default function Salary() {
                 <tr key={slip.id}>
                   <td className="px-4 py-3 font-medium text-slate-800">{slip.employeeName}</td>
                   <td className="px-4 py-3 text-right text-slate-600" title={Array.isArray(slip.earnings) ? `Gross ₹${slipGross(slip).toLocaleString('en-IN')}` : ''}>₹{(slip.baseSalary || 0).toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3 text-right text-slate-600">{slipReimbursement(slip) ? `₹${slipReimbursement(slip).toLocaleString('en-IN')}` : '—'}</td>
+                  <td className="px-4 py-3 text-right text-slate-600">
+                    {slipReimbursement(slip) ? `₹${slipReimbursement(slip).toLocaleString('en-IN')}` : '—'}
+                    {canManage && reimbByEmp[slip.employeeId]?.length > 0 && (
+                      <button onClick={() => postReimbursements(slip)} disabled={reimbBusy === slip.employeeId}
+                        title={`${reimbByEmp[slip.employeeId].length} approved claim(s) · ₹${reimbByEmp[slip.employeeId].reduce((s, x) => s + (Number(x.amount) || 0), 0).toLocaleString('en-IN')} — adds them to net pay`}
+                        className="block ml-auto mt-0.5 text-[11px] text-blue-600 hover:text-blue-700 font-medium disabled:opacity-50">
+                        {reimbBusy === slip.employeeId ? 'Adding…' : `+ Add (${reimbByEmp[slip.employeeId].length})`}
+                      </button>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-right text-slate-600" title={slip.pfEmployee ? `Employer also pays ₹${(slip.pfEmployerEps || 0) + (slip.pfEmployerEpf || 0)} + EDLI ₹${slip.pfEdli || 0}` : ''}>{slip.pfEmployee ? `₹${slip.pfEmployee.toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-slate-600" title={slip.esicEmployer ? `Employer also pays ₹${slip.esicEmployer}` : ''}>{slip.esicEmployer ? `₹${(slip.esicEmployee || 0).toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3 text-right text-slate-600">{slip.ptEmployee ? `₹${slip.ptEmployee.toLocaleString('en-IN')}` : '—'}</td>

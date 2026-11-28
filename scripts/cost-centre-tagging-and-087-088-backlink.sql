@@ -1,0 +1,32 @@
+-- Cost-centre tagging: 2160 (EOR passthrough) lines in Apr (5 untagged), May, June journals -> acc_eor-passthrough (CC-2026-001)
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='1xSLAWqq86LC2xHSuCQS';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='3E7FAPmloTXsFyCAkzHC';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='54KGGJUsxNLEivYyhUSy';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='6uzqKRsk5r1A1t1eEuxt';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='83IE21paiziFXIydjNPT';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='9BsXwzMbmN3tFoynSWDr';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='CCwJA78tGHp99ZBHs4ZP';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='IfzNkMCJDb4t6z8BR2TQ';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='KTKzUGK0g87rBGCOddPH';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='LIgT8qMfwdoKkI9FmdOc';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='No6WD0qsHrnDON9ctEdk';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='RDOhdcVKUpVdQWBffGpr';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='ROG1inmTCUXQJa1lY7cY';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='RpG5P7cWCqThOShOsBn9';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='cZbw9S1FvgNQp230bgVn';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='fPCBJm6sCrhEWferysO3';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='i13ZUuNqt3hECC8Ld6Wz';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='lbJzHyEMCHAzB7NbBCmG';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='mEpcGGeP3hW29Z72Eq6G';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='nuLv8IrTiJDL5BkHmKNF';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='pz1iuaMRGoEfBhr7K3hb';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='rnPAidNuYrEzs2mQr5D8';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='uAgBW2GjA2YUFGOkWOxw';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='v8FBWS3oC3qCJZZbPJCi';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='wlV9vo5tXUwfKWz3OXQO';
+UPDATE docs SET data=json_set(data,'$.lines[1].costCentreId','acc_eor-passthrough'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_journal_entries' AND id='xAt3rn5M7y1Wb9DYrdGG';
+-- Voucher 087/088 back-link to their already-matched bank lines
+UPDATE docs SET data=json_set(data,'$.bankStatementLine','Aik9IQn4QJX0axtpjUtf'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_vouchers' AND id='meueCwIknqmg4wLpBM1q';
+UPDATE docs SET data=json_set(data,'$.bankStatementLine','XgwRPiNlahAU5VoRWoj9'), v=v+1, u=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE col='finance_vouchers' AND id='tqd2PyriovEYYvCOLbUB';
+INSERT INTO colstamp (col,u) VALUES ('finance_journal_entries',CAST(strftime('%s','now') AS INTEGER)*1000) ON CONFLICT(col) DO UPDATE SET u=MAX(colstamp.u+1,excluded.u);
+INSERT INTO colstamp (col,u) VALUES ('finance_vouchers',CAST(strftime('%s','now') AS INTEGER)*1000) ON CONFLICT(col) DO UPDATE SET u=MAX(colstamp.u+1,excluded.u);

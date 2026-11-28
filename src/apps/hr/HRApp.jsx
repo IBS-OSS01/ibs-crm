@@ -10,6 +10,7 @@ import BreachRegister from './pages/BreachRegister.jsx'
 import PrivacyAdmin from './pages/PrivacyAdmin.jsx'
 import SecuritySettings from './pages/SecuritySettings.jsx'
 import StatutoryCalendar from './pages/StatutoryCalendar.jsx'
+import IncomeTaxSlabs from './pages/IncomeTaxSlabs.jsx'
 import Benefits from './pages/Benefits.jsx'
 import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
@@ -51,7 +52,8 @@ export default function HRApp() {
     { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits'), t('Leave Schemes', '/hr/leave-schemes')] : [])] },
     { label: '💵 Payroll', items: [
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
-      t('PF / ESIC', '/hr/statutory'), t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
+      t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
+    { label: '📜 Statutory', items: [t('PF / ESIC', '/hr/statutory'), t('Income Tax Slabs', '/hr/tax-slabs')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
     ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), t('Retention', '/hr/retention'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
   ]
@@ -59,7 +61,7 @@ export default function HRApp() {
 
   return (
     <div className="h-full overflow-auto bg-slate-50 flex flex-col">
-      <div className="flex gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0 overflow-x-auto">
+      <div className="flex flex-wrap gap-1 px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0">
         {GROUPS.map(g => (
           <button key={g.label} onClick={() => navigate(g.items[0].path)}
             className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${
@@ -70,7 +72,7 @@ export default function HRApp() {
         ))}
       </div>
       {group.items.length > 1 && (
-        <div className="flex gap-2 px-4 py-2 bg-slate-100 border-b border-slate-200 flex-shrink-0 overflow-x-auto">
+        <div className="flex flex-wrap gap-2 px-4 py-2 bg-slate-100 border-b border-slate-200 flex-shrink-0">
           {group.items.map(i => (
             <button key={i.path} onClick={() => navigate(i.path)}
               className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${i.match(location.pathname) ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}>
@@ -90,6 +92,7 @@ export default function HRApp() {
           <Route path="/privacy"          element={<PrivacyAdmin />} />
           <Route path="/security"         element={<SecuritySettings />} />
           <Route path="/calendar"         element={<StatutoryCalendar />} />
+          <Route path="/tax-slabs"        element={<IncomeTaxSlabs />} />
           <Route path="/benefits"         element={<Benefits />} />
           <Route path="/attendance"       element={<Attendance />} />
           <Route path="/team-attendance"  element={<TeamAttendance />} />

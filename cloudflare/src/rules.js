@@ -40,6 +40,8 @@ export const RULES = {
   hr_exits: { read: 'H', create: 'H', update: 'H', delete: false },                  // exit and full & final settlement records (HR > Leaves > Exits); never deleted
   hr_posh_events: { read: 'H', create: 'H', update: 'H', delete: 'H' },              // POSH awareness sessions / training record
   hr_locations: adminWrites,            // office / site locations used to check attendance punches
+  hr_shift_definitions: { read: P, create: 'SM', update: 'SM', delete: 'SM' },   // per-site shift timings (G/A/B/C), set by the site/service manager
+  hr_shift_schedules: { read: P, create: 'SM', update: 'SM', delete: 'SM' },     // weekly shift roster per employee, set by their site/service manager
   company_settings: adminWrites,
   finance_accounts: adminWrites,
   finance_journal_entries: adminWrites,
@@ -66,6 +68,7 @@ export function allowed(col, action, ctx, extra = {}) {
     case A: return admin
     case 'H': return provisioned && ['admin', 'hr_manager', 'general_manager'].includes(ctx.role)      // HR staff
     case 'PM': return provisioned && (admin || ctx.role === 'project_manager' || ctx.role === 'sales_manager')
+    case 'SM': return provisioned && (admin || ['service_manager', 'project_manager'].includes(ctx.role))   // site / service manager
     case 'LINK': return (extra.changedKeys || []).every(k => PUBLIC_LINK_KEYS.includes(k))
     default: return false
   }

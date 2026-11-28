@@ -50,12 +50,11 @@ export function payslipLines(slip, emp = {}) {
   return { earnings, deductions, totalEarnings, totalDeductions, net, note }
 }
 
-// One call for the UI: loads company profile + the employee's slips for the financial year, builds and downloads the PDF.
-export async function downloadPayslip(slip, emp = {}, companyId = 'UIPL') {
+// Shared by download and print: loads company profile + the employee's slips for the financial year, builds the PDF bytes.
+async function preparePayslipPdf(slip, emp = {}, companyId = 'UIPL') {
   const { getDoc, getDocs, collection, query, where, doc } = await import('../../../lib/cachedFirestore')
   const { db } = await import('../../../lib/firebase-config')
   const { logoPng } = await import('../../../lib/brandLogo.js')
-  const { downloadPdf } = await import('../../finance/utils/invoicePdf.js')
   let company = {}
   try { const d = await getDoc(doc(db, 'company_settings', companyId)); if (d.exists()) company = d.data() } catch { /* header falls back to blank */ }
   const fyTds = {}, fySlips = []
@@ -66,8 +65,24 @@ export async function downloadPayslip(slip, emp = {}, companyId = 'UIPL') {
   fyTds[slip.month] = num(slip.tdsEmployee) || num(slip.greythrReference?.tds)
   let logo = null
   try { logo = await logoPng(company.logoDataUrl) } catch { /* optional */ }
-  const bytes = await buildPayslipPdf({ logo, company, emp, slip, fyTds, fySlips })
+  return buildPayslipPdf({ logo, company, emp, slip, fyTds, fySlips })
+}
+
+// One call for the UI: builds and downloads the PDF.
+export async function downloadPayslip(slip, emp = {}, companyId = 'UIPL') {
+  const { downloadPdf } = await import('../../finance/utils/invoicePdf.js')
+  const bytes = await preparePayslipPdf(slip, emp, companyId)
   downloadPdf(bytes, `Payslip_${slip.month}_${(slip.employeeName || 'employee').replace(/\s+/g, '_')}.pdf`)
+}
+
+// Opens the PDF in a new tab — the browser's own viewer has Print and Save, which is far more reliable than
+// calling window.print() on the live app page (that would print the whole dashboard, not the payslip).
+export async function openPayslipPdf(slip, emp = {}, companyId = 'UIPL') {
+  const bytes = await preparePayslipPdf(slip, emp, companyId)
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+  const win = window.open(url, '_blank')
+  if (!win) throw new Error('Your browser blocked the new tab — allow pop-ups for this site and try again.')
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
 // company: { legalName, address, city, state, pincode }   fyTds: { 'YYYY-MM': amount }   fySlips: this employee's slips (tax working)   logo: from brandLogo.logoPng

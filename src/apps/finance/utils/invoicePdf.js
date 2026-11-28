@@ -1,6 +1,5 @@
-// A4 PDF of a sales / purchase document, laid out like the Zoho print (see docLayout.js) and built in the browser (text, not a picture),
-// with an empty digital-signature field on the "Authorized Signature" line. The PDF can be signed with a DSC (USB token or certificate)
-// in Adobe Acrobat / Reader - or any PDF signer - and then shared. pdf-lib is loaded on demand.
+// A4 PDF of a sales / purchase document, laid out like the Zoho print (see docLayout.js) and built in the browser (text, not a picture).
+// pdf-lib is loaded on demand.
 //
 // Standard PDF fonts can only print Latin-1, so the rupee sign is written "Rs." and anything else outside Latin-1 becomes "?".
 import { fmt } from './docLayout.js'
@@ -10,7 +9,7 @@ const M = 36                                           // page margin
 const clean = (s) => String(s ?? '').replace(/₹/g, 'Rs.').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\r/g, '').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?')
 
 export async function buildDocPdf(m, logo = null) {
-  const { PDFDocument, StandardFonts, rgb, PDFName, PDFString } = await import('pdf-lib')
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const doc = await PDFDocument.create()
   doc.setTitle(`${m.title} ${m.number || ''}`); doc.setProducer('India Business Suite'); doc.setCreator(m.seller?.name || '')
   const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold), ital = await doc.embedFont(StandardFonts.HelveticaBoldOblique)
@@ -115,18 +114,21 @@ export async function buildDocPdf(m, logo = null) {
   }
   if (m.notes) section('Notes', m.notes)
   if (m.terms) section('Terms & Conditions', m.terms)
-  if (m.bank) { for (const l of wrap(m.bank, W, 8)) { text(l, M, y, { size: 8 }); y -= 10 } y -= 6 }
+  if (m.bank) {
+    const lines = [`${m.bank.name}${m.bank.branch ? ', ' + m.bank.branch : ''}`, `A/C No: ${m.bank.account}   IFSC: ${m.bank.ifsc}`, ...(m.bank.address ? wrap(m.bank.address, W - 20, 8) : [])]
+    const boxH = 18 + lines.length * 12
+    if (y - boxH < 60) newPage()
+    page.drawRectangle({ x: M, y: y - boxH, width: W, height: boxH, color: rgb(0.95, 0.97, 0.99), borderColor: rgb(0.81, 0.88, 0.93), borderWidth: 0.8 })
+    let by = y - 13
+    text('Bank Details for Payment', M + 10, by, { size: 9, f: bold, color: rgb(0.1, 0.29, 0.44) }); by -= 14
+    for (const l of lines) { text(l, M + 10, by, { size: 8 }); by -= 12 }
+    y -= boxH + 10
+  }
 
-  // ── signature line with the digital-signature field above it
-  if (y < 110) newPage()
+  // ── digital-document note (no signature required)
+  if (y < 90) newPage()
   y -= 34
-  text('Authorized Signature', M, y, { size: 10 }); hr(y - 2, ink, M + 118, M + 318, 0.8)
-  const ctx = doc.context
-  const sig = ctx.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: PDFString.of('AuthorisedSignatory'), Rect: [M + 120, y, M + 316, y + 46], F: 4, P: page.ref })
-  const sigRef = ctx.register(sig)
-  const annots = page.node.lookup(PDFName.of('Annots'))
-  if (annots) annots.push(sigRef); else page.node.set(PDFName.of('Annots'), ctx.obj([sigRef]))
-  doc.catalog.set(PDFName.of('AcroForm'), ctx.obj({ Fields: [sigRef], SigFlags: 3 }))
+  for (const l of wrap('This is a digitally generated document and does not require a signature or authorised signatory.', W, 8)) { text(l, M, y, { size: 8, color: grey }); y -= 10 }
 
   // ── Annexure: purchase-order terms on their own pages, full width
   if (m.annexure) {

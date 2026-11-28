@@ -2,14 +2,26 @@ import React, { useState, useEffect } from 'react'
 import { collection, getDocs, addDoc, doc, updateDoc, setDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { EXPENSE_CATEGORIES as CATEGORIES } from '../utils/expenseCategories.js'
+import { payrollMonthFor } from '../utils/expenseCutoff.js'
+import { addExpenseToSalary } from '../utils/expenseReimbursement.js'
+import AttachmentPanel from '../../finance/components/AttachmentPanel.jsx'
 
-const CATEGORIES = ['Travel', 'Food & Meals', 'Accommodation', 'Client Entertainment', 'Fuel', 'Stationery', 'Courier', 'Other']
+// Claims from My Space go pending_manager -> pending_hr -> approved -> reimbursed (or rejected at either stage).
+// A claim booked here directly (no employee self-service, no manager in the loop) starts at pending_hr.
+// HR and Admin both run approvals and post reimbursements into salary; hr_manager/general_manager are HR staff same as admin here.
+const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
 const STATUS_COLORS = {
-  pending:    'bg-amber-100 text-amber-700',
-  approved:   'bg-blue-100 text-blue-700',
-  rejected:   'bg-red-100 text-red-700',
-  reimbursed: 'bg-green-100 text-green-700',
+  pending:         'bg-amber-100 text-amber-700',   // legacy, pre two-stage approval
+  pending_manager: 'bg-amber-100 text-amber-700',
+  pending_hr:      'bg-sky-100 text-sky-700',
+  approved:        'bg-blue-100 text-blue-700',
+  rejected:        'bg-red-100 text-red-700',
+  reimbursed:      'bg-green-100 text-green-700',
 }
+const STATUS_LABELS = { pending: 'Pending', pending_manager: 'Awaiting manager', pending_hr: 'Awaiting HR', approved: 'Approved', rejected: 'Rejected', reimbursed: 'Reimbursed' }
+// HR can act once a claim has cleared the manager stage (or never needed one)
+const HR_ACTIONABLE = new Set(['pending', 'pending_hr'])
 
 const GENERAL_EXPENSE_PROJECT = {
   id: 'general-expense',
@@ -20,6 +32,7 @@ const GENERAL_EXPENSE_PROJECT = {
 
 const emptyForm = {
   date: new Date().toISOString().slice(0, 10),
+  employeeId: '',
   projectId: 'general-expense',
   projectNumber: 'GENERAL',
   projectName: 'General Expense',
@@ -33,17 +46,22 @@ const emptyForm = {
 export default function Expenses() {
   const { user, userProfile } = useAuth()
   const isAdmin = userProfile?.role === 'admin'
+  const canManage = HR_STAFF.includes(userProfile?.role)
   const userCompanies = userProfile?.companies || ['UIPL']
 
   const [projects, setProjects] = useState([])
   const [expenses, setExpenses] = useState([])
+  const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
+  const [postingId, setPostingId] = useState('')
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [myOnly, setMyOnly] = useState(!isAdmin)
+  const [myOnly, setMyOnly] = useState(!canManage)
+  const [openRow, setOpenRow] = useState('')
 
   useEffect(() => { seedGeneralExpense().then(load) }, [])
 
@@ -61,9 +79,10 @@ export default function Expenses() {
 
   const load = async () => {
     try {
-      const [projSnap, expSnap] = await Promise.all([
+      const [projSnap, expSnap, empSnap] = await Promise.all([
         getDocs(collection(db, 'projects')),
         getDocs(collection(db, 'hr_expenses')),
+        getDocs(collection(db, 'hr_employees')),
       ])
       const projData = [GENERAL_EXPENSE_PROJECT]
       projSnap.forEach(d => {
@@ -85,8 +104,12 @@ export default function Expenses() {
       const expData = []
       expSnap.forEach(d => expData.push({ id: d.id, ...d.data() }))
       expData.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+      const empData = []
+      empSnap.forEach(d => { const x = d.data(); if (x.active !== false) empData.push({ id: d.id, ...x }) })
+      empData.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
       setProjects(visible)
       setExpenses(expData)
+      setEmployees(empData)
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
   }
@@ -109,10 +132,15 @@ export default function Expenses() {
     if (!form.amount || Number(form.amount) <= 0) { setError('Enter a valid amount.'); return }
     setSaving(true)
     try {
+      const emp = employees.find(x => x.id === form.employeeId)
+      const pm = payrollMonthFor(form.date)
       const payload = {
         ...form,
         amount: Number(form.amount),
-        status: 'pending',
+        status: 'pending_hr',
+        employeeId: emp?.id || '',
+        employeeName: emp?.name || '',
+        payrollMonth: pm.month,
         submittedBy: user.uid,
         submittedByName: userProfile?.name || user.email || '',
         createdAt: new Date().toISOString(),
@@ -132,6 +160,17 @@ export default function Expenses() {
     } catch (err) { console.error(err) }
   }
 
+  const addToSalary = async (exp) => {
+    setError(''); setSuccess('')
+    setPostingId(exp.id)
+    try {
+      const { update } = await addExpenseToSalary(exp, user)
+      setExpenses(prev => prev.map(e => e.id === exp.id ? { ...e, ...update } : e))
+      setSuccess(`Added Rs.${Number(exp.amount).toLocaleString('en-IN')} to ${exp.employeeName || 'the employee'}'s ${exp.payrollMonth} salary.`)
+    } catch (err) { setError(err.message) }
+    finally { setPostingId('') }
+  }
+
   const filtered = expenses.filter(e => {
     if (myOnly && e.submittedBy !== user.uid) return false
     if (statusFilter !== 'all' && e.status !== statusFilter) return false
@@ -139,7 +178,7 @@ export default function Expenses() {
   })
 
   const totalFiltered = filtered.reduce((s, e) => s + (Number(e.amount) || 0), 0)
-  const pendingCount = expenses.filter(e => e.status === 'pending').length
+  const pendingCount = expenses.filter(e => HR_ACTIONABLE.has(e.status)).length
 
   if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">Loading...</div>
 
@@ -156,6 +195,8 @@ export default function Expenses() {
         </button>
       </div>
 
+      {success && <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm flex justify-between"><span>✅ {success}</span><button onClick={() => setSuccess('')}>✕</button></div>}
+
       {showForm && (
         <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 p-5">
           <h3 className="font-bold text-slate-800 mb-4">Submit Expense Claim</h3>
@@ -165,6 +206,14 @@ export default function Expenses() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Date *</label>
               <input type="date" value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Employee</label>
+              <select value={form.employeeId} onChange={e => setForm(p => ({ ...p, employeeId: e.target.value }))}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">— myself —</option>
+                {employees.map(emp => <option key={emp.id} value={emp.id}>{emp.name}</option>)}
+              </select>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
@@ -225,7 +274,8 @@ export default function Expenses() {
         <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
           className="px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="all">All Statuses</option>
-          <option value="pending">Pending</option>
+          <option value="pending_manager">Awaiting manager</option>
+          <option value="pending_hr">Awaiting HR</option>
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
           <option value="reimbursed">Reimbursed</option>
@@ -247,36 +297,38 @@ export default function Expenses() {
               <th className="text-left px-4 py-3">Project</th>
               <th className="text-left px-4 py-3">Category</th>
               <th className="text-left px-4 py-3">Description</th>
-              <th className="text-left px-4 py-3">Bill Ref</th>
+              <th className="text-left px-4 py-3">Payroll month</th>
               <th className="text-right px-4 py-3">Amount</th>
               <th className="text-center px-4 py-3">Status</th>
-              {isAdmin && <th className="text-right px-4 py-3">Actions</th>}
+              {canManage && <th className="text-right px-4 py-3">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.map(e => (
-              <tr key={e.id}>
+            {filtered.map(e => (<React.Fragment key={e.id}>
+              <tr>
                 <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{e.date || '—'}</td>
-                <td className="px-4 py-3 text-slate-700">{e.submittedByName || '—'}</td>
+                <td className="px-4 py-3 text-slate-700">{e.employeeName || e.submittedByName || '—'}</td>
                 <td className="px-4 py-3">
-                  <span className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold ${e.projectNumber === 'GENERAL' ? 'bg-slate-100 text-slate-500' : 'bg-green-50 text-green-700'}`}>
-                    {e.projectNumber || 'GENERAL'}
+                  <span className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold ${e.projectNumber === 'GENERAL' || (!e.projectNumber && (!e.costCentreId || e.costCentreId === 'acc_general-admin')) ? 'bg-slate-100 text-slate-500' : 'bg-green-50 text-green-700'}`}>
+                    {e.projectNumber || (e.costCentreId && e.costCentreId !== 'acc_general-admin' ? e.costCentreId.replace(/^(proj_|acc_)/, '') : 'GENERAL')}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-slate-600">{e.category}</td>
-                <td className="px-4 py-3 text-slate-800 font-medium">{e.description}</td>
-                <td className="px-4 py-3 text-slate-500 text-xs">{e.billRef || '—'}</td>
+                <td className="px-4 py-3 text-slate-800 font-medium">
+                  <button type="button" onClick={() => setOpenRow(p => p === e.id ? '' : e.id)} className="hover:underline text-left">{e.description} {e.billRef ? <span className="text-slate-400 font-normal">· {e.billRef}</span> : ''}</button>
+                </td>
+                <td className="px-4 py-3 text-slate-500 text-xs">{e.payrollMonth || '—'}</td>
                 <td className="px-4 py-3 text-right font-semibold text-slate-800">
                   Rs.{(Number(e.amount) || 0).toLocaleString('en-IN')}
                 </td>
                 <td className="px-4 py-3 text-center">
-                  <span className={`px-2 py-0.5 rounded-lg text-xs font-bold capitalize ${STATUS_COLORS[e.status] || 'bg-slate-100 text-slate-600'}`}>
-                    {e.status}
+                  <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${STATUS_COLORS[e.status] || 'bg-slate-100 text-slate-600'}`}>
+                    {STATUS_LABELS[e.status] || e.status}
                   </span>
                 </td>
-                {isAdmin && (
+                {canManage && (
                   <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                    {e.status === 'pending' && (
+                    {HR_ACTIONABLE.has(e.status) && (
                       <>
                         <button onClick={() => handleStatus(e, 'approved')}
                           className="text-blue-600 hover:text-blue-700 text-xs font-medium">Approve</button>
@@ -285,16 +337,28 @@ export default function Expenses() {
                       </>
                     )}
                     {e.status === 'approved' && (
-                      <button onClick={() => handleStatus(e, 'reimbursed')}
-                        className="text-green-600 hover:text-green-700 text-xs font-medium">Mark Reimbursed</button>
+                      <button onClick={() => addToSalary(e)} disabled={postingId === e.id}
+                        title="Adds this amount to the employee's net pay for its payroll month"
+                        className="text-green-600 hover:text-green-700 text-xs font-medium disabled:opacity-50">
+                        {postingId === e.id ? 'Posting…' : 'Add to Salary'}
+                      </button>
                     )}
                   </td>
                 )}
               </tr>
-            ))}
+              {openRow === e.id && (
+                <tr>
+                  <td colSpan={canManage ? 8 : 7} className="px-4 pb-4 bg-slate-50/60">
+                    {e.managerActionAt && <p className="text-xs text-slate-500 mb-2">Manager ({e.managerActionByName || '—'}): <b>{e.managerDecision}</b> on {new Date(e.managerActionAt).toLocaleDateString('en-IN')}{e.managerComment ? ` — "${e.managerComment}"` : ''}</p>}
+                    {e.reimbursedInSlipId && <p className="text-xs text-green-700 mb-2">Posted to the {e.payrollMonth} salary slip on {new Date(e.reimbursedAt).toLocaleDateString('en-IN')}.</p>}
+                    <AttachmentPanel entityType="hr_expense" entityId={e.id} editable={false} label="Attachments" hint="No attachment." />
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={isAdmin ? 9 : 8} className="text-center py-8 text-slate-400">
+                <td colSpan={canManage ? 8 : 7} className="text-center py-8 text-slate-400">
                   No expense claims found.
                 </td>
               </tr>

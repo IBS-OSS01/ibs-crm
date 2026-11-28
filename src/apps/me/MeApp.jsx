@@ -6,20 +6,24 @@ import { computeStatutory, mergeStatutory } from '../hr/utils/statutory.js'
 import MyPrivacy, { ConsentGate, useConsent } from '../hr/privacy/MyPrivacy.jsx'
 import { LEAVE_TYPES, daysBetween, leaveBalances } from '../hr/utils/leavePolicy.js'
 import { useLeaveSchemes } from '../hr/utils/useLeaveSchemes.js'
+import { EXPENSE_CATEGORIES } from '../hr/utils/expenseCategories.js'
+import { payrollMonthFor, monthLabel } from '../hr/utils/expenseCutoff.js'
+import AttachmentPanel, { useAttachmentDraft } from '../finance/components/AttachmentPanel.jsx'
+import { uploadAttachments } from '../finance/utils/attachments.js'
 
-// My Space - the employee's own view: profile, compensation, leave, attendance, payslips, performance.
+// My Space - the employee's own view: profile, compensation, leave, attendance, expenses, payslips, performance.
 // Thin first version; reads the same hr_* collections HR uses (rows filtered to this employee).
 
 const TABS = [
   ['overview', '🏠 Overview'], ['comp', '💰 Compensation'], ['leave', '🏖️ Leave'],
-  ['attendance', '📅 Attendance'], ['payslips', '🧾 Payslips'], ['performance', '🎯 Performance'], ['privacy', '🔒 Privacy'],
+  ['attendance', '📅 Attendance'], ['expenses', '🧾 Expenses'], ['payslips', '🧾 Payslips'], ['performance', '🎯 Performance'], ['privacy', '🔒 Privacy'],
 ]
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
 const fmtDate = d => { try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } catch { return d || '—' } }
 const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 const card = 'bg-white rounded-2xl shadow-card border border-slate-200/70 p-4 sm:p-5'
 const inp = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'
-const STATUS = { pending: 'bg-amber-100 text-amber-700', approved: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-slate-100 text-slate-500' }
+const STATUS = { pending: 'bg-amber-100 text-amber-700', pending_manager: 'bg-amber-100 text-amber-700', pending_hr: 'bg-sky-100 text-sky-700', approved: 'bg-green-100 text-green-700', reimbursed: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-slate-100 text-slate-500' }
 
 async function rowsFor(col, empId) {
   const snap = await getDocs(query(collection(db, col), where('employeeId', '==', empId)))
@@ -30,12 +34,14 @@ export default function MeApp() {
   const { user, userProfile } = useAuth()
   const [emp, setEmp] = useState(undefined)  // undefined = loading, null = not linked
   const [manager, setManager] = useState('')
+  const [allEmp, setAllEmp] = useState([])
 
   useEffect(() => {
     (async () => {
       try {
         const snap = await getDocs(collection(db, 'hr_employees'))
         const all = []; snap.forEach(d => all.push({ id: d.id, ...d.data() }))
+        setAllEmp(all)
         const email = (user?.email || '').toLowerCase()
         const me = all.find(e => e.userId && e.userId === user?.uid) || all.find(e => email && (e.email || '').toLowerCase() === email) || null
         setEmp(me)
@@ -55,13 +61,14 @@ export default function MeApp() {
     </div></div>
   )
 
-  return <MeLinked emp={emp} manager={manager} user={user} />
+  return <MeLinked emp={emp} manager={manager} user={user} allEmp={allEmp} />
 }
 
 // own component so the consent hook only runs once we know which employee this is
-function MeLinked({ emp, manager, user }) {
+function MeLinked({ emp, manager, user, allEmp }) {
   const [tab, setTab] = useState('overview')
   const c = useConsent(emp.id)
+  const reports = useMemo(() => allEmp.filter(e => e.managerUserId && e.managerUserId === user?.uid), [allEmp, user?.uid])
   if (c.accepted === undefined) return <div className="p-6 text-slate-400">Loading…</div>
   if (c.accepted === false && (emp.organisation || 'UIPL') === 'UIPL') return <ConsentGate c={c} />          // DPDP: must see the current privacy notice before using My Space
   return (
@@ -77,6 +84,7 @@ function MeLinked({ emp, manager, user }) {
         {tab === 'comp' && <Compensation emp={emp} />}
         {tab === 'leave' && <LeaveTab emp={emp} user={user} />}
         {tab === 'attendance' && <AttendanceTab emp={emp} />}
+        {tab === 'expenses' && <ExpensesTab emp={emp} user={user} reports={reports} />}
         {tab === 'payslips' && <Payslips emp={emp} />}
         {tab === 'performance' && <Performance emp={emp} user={user} manager={manager} />}
         {tab === 'privacy' && <MyPrivacy emp={emp} c={c} />}
@@ -85,7 +93,7 @@ function MeLinked({ emp, manager, user }) {
   )
 }
 
-function Field({ k, v }) { return <div><p className="text-xs text-slate-400">{k}</p><p className="text-sm font-medium text-slate-800">{v || '—'}</p></div> }
+function Field({ k, v }) { return <div className="min-w-0"><p className="text-xs text-slate-400">{k}</p><p className="text-sm font-medium text-slate-800 break-words">{v || '—'}</p></div> }
 
 function Overview({ emp, manager, go }) {
   const [leaves, setLeaves] = useState([]); const [att, setAtt] = useState([]); const [slips, setSlips] = useState([])
@@ -103,7 +111,7 @@ function Overview({ emp, manager, go }) {
   return (<>
     <div className={card}>
       <h2 className="text-xl font-bold text-slate-900">Hi {emp.name?.split(' ')[0]} 👋</h2>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
         <Field k="Designation" v={emp.designation} /><Field k="Department" v={emp.department} />
         <Field k="Date of joining" v={emp.joinDate ? fmtDate(emp.joinDate) : ''} /><Field k="Reporting manager" v={manager} />
         <Field k="Work email" v={emp.email} /><Field k="Phone" v={emp.phone} />
@@ -258,13 +266,151 @@ function AttendanceTab({ emp }) {
   )
 }
 
+function ExpensesTab({ emp, user, reports }) {
+  const [claims, setClaims] = useState([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const [centreName, setCentreName] = useState('')
+  const today = new Date().toISOString().slice(0, 10)
+  const [f, setF] = useState({ date: today, category: EXPENSE_CATEGORIES[0], amount: '', description: '', billRef: '' })
+  const draft = useAttachmentDraft()
+  const [openId, setOpenId] = useState('')
+  const [reportClaims, setReportClaims] = useState([])
+  const [decision, setDecision] = useState({})   // claimId -> comment being typed
+
+  const load = useCallback(() => rowsFor('hr_expenses', emp.id).then(r => setClaims(r.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))))).catch(e => setErr(e.message)), [emp.id])
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    getDocs(collection(db, 'finance_cost_centres')).then(snap => {
+      const id = emp.projectCostCentreId
+      if (!id || id === 'acc_general-admin') { setCentreName('General & administration (no project)'); return }
+      let found = ''
+      snap.forEach(d => { if (d.id === id) found = d.data().name || id })
+      setCentreName(found || id)
+    }).catch(() => setCentreName(emp.projectCostCentreId || ''))
+  }, [emp.projectCostCentreId])
+  const loadReportClaims = useCallback(async () => {
+    if (!reports.length) { setReportClaims([]); return }
+    const all = []
+    for (const r of reports) all.push(...await rowsFor('hr_expenses', r.id))
+    setReportClaims(all.filter(c => c.status === 'pending_manager').sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))))
+  }, [reports])
+  useEffect(() => { loadReportClaims() }, [loadReportClaims])
+
+  const pm = payrollMonthFor(f.date)
+
+  const submit = async e => {
+    e.preventDefault(); setErr('')
+    if (!f.description.trim()) { setErr('Description is required.'); return }
+    if (!f.amount || Number(f.amount) <= 0) { setErr('Enter a valid amount.'); return }
+    setBusy(true)
+    try {
+      const costCentreId = emp.projectCostCentreId || 'acc_general-admin'
+      const status = emp.managerUserId ? 'pending_manager' : 'pending_hr'
+      const payload = {
+        employeeId: emp.id, employeeName: emp.name, managerUserId: emp.managerUserId || '', costCentreId,
+        date: f.date, category: f.category, amount: Number(f.amount), description: f.description.trim(), billRef: f.billRef,
+        payrollMonth: pm.month, status,
+        submittedBy: user.uid, submittedByName: emp.name, createdAt: new Date().toISOString(),
+      }
+      const ref = await addDoc(collection(db, 'hr_expenses'), payload)
+      if (draft.pending.length) await uploadAttachments(draft.pending, { entityType: 'hr_expense', entityId: ref.id, company: emp.organisation || 'UIPL', user, profile: { name: emp.name } })
+      setF(p => ({ ...p, amount: '', description: '', billRef: '' })); draft.reset(); await load()
+    } catch (x) { setErr(x.message) } finally { setBusy(false) }
+  }
+  const cancel = async c => {
+    if (!window.confirm('Cancel this expense claim?')) return
+    try { await updateDoc(doc(db, 'hr_expenses', c.id), { status: 'rejected', managerDecision: 'cancelled by employee', managerActionAt: new Date().toISOString() }); await load() } catch (x) { setErr(x.message) }
+  }
+  const decide = async (c, approve) => {
+    const comment = decision[c.id] || ''
+    try {
+      await updateDoc(doc(db, 'hr_expenses', c.id), {
+        status: approve ? 'pending_hr' : 'rejected', managerDecision: approve ? 'approved' : 'rejected',
+        managerActionAt: new Date().toISOString(), managerActionBy: user.uid, managerActionByName: emp.name, managerComment: comment,
+      })
+      await loadReportClaims()
+    } catch (x) { setErr(x.message) }
+  }
+
+  return (<>
+    {reports.length > 0 && reportClaims.length > 0 && (
+      <div className={card}>
+        <h3 className="font-bold text-slate-800 mb-1">Expense claims awaiting your approval</h3>
+        <p className="text-xs text-slate-400 mb-3">From your direct reports · HR gives final approval before payroll is finalised.</p>
+        <div className="space-y-2">
+          {reportClaims.map(c => (
+            <div key={c.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm space-y-2">
+              <div className="flex justify-between gap-3">
+                <div><p className="font-medium text-slate-800">{c.employeeName} · {c.category} · {inr(c.amount)}</p>
+                  <p className="text-xs text-slate-500">{fmtDate(c.date)} · {c.description}{c.billRef ? ` · Ref ${c.billRef}` : ''} · pay in {monthLabel(c.payrollMonth)}</p></div>
+              </div>
+              <AttachmentPanel entityType="hr_expense" entityId={c.id} editable={false} label="" hint="No attachment." />
+              <div className="flex items-center gap-2">
+                <input className={inp + ' flex-1'} placeholder="Comment (optional)" value={decision[c.id] || ''} onChange={e => setDecision(p => ({ ...p, [c.id]: e.target.value }))} />
+                <button onClick={() => decide(c, true)} className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-medium rounded-lg">Approve</button>
+                <button onClick={() => decide(c, false)} className="px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-medium rounded-lg">Reject</button>
+              </div>
+            </div>))}
+        </div>
+      </div>
+    )}
+    <div className={card}>
+      <h3 className="font-bold text-slate-800">Submit an expense</h3>
+      <p className="text-xs text-slate-400 mb-3">Booked to your project: <b>{centreName || '—'}</b></p>
+      {err && <div className="p-2 bg-red-50 border border-red-200 rounded text-red-600 text-sm mb-3">{err}</div>}
+      <form onSubmit={submit} className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label className="text-xs text-slate-500">Date</label><input type="date" className={inp} max={today} value={f.date} onChange={e => setF(p => ({ ...p, date: e.target.value }))} required /></div>
+          <div><label className="text-xs text-slate-500">Category</label><select className={inp} value={f.category} onChange={e => setF(p => ({ ...p, category: e.target.value }))}>{EXPENSE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
+          <div><label className="text-xs text-slate-500">Amount (₹)</label><input type="number" min="0" className={inp} value={f.amount} onChange={e => setF(p => ({ ...p, amount: e.target.value }))} required /></div>
+        </div>
+        <div><label className="text-xs text-slate-500">Description</label><input className={inp} placeholder="e.g. Cab to client site" value={f.description} onChange={e => setF(p => ({ ...p, description: e.target.value }))} required /></div>
+        <div><label className="text-xs text-slate-500">Bill / receipt ref (optional)</label><input className={inp} value={f.billRef} onChange={e => setF(p => ({ ...p, billRef: e.target.value }))} /></div>
+        <AttachmentPanel entityType="hr_expense" entityId="" editable draft={draft} label="Receipt" hint="Attach a photo or PDF of the bill — it's shrunk automatically to keep it small." />
+        <div className={`text-xs rounded-lg px-3 py-2 ${pm.afterCutoff ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+          {pm.afterCutoff
+            ? `This is past the ${pm.cutoff} cutoff, so it will be paid in the ${monthLabel(pm.month)} salary (not the current month).`
+            : `Within cutoff (${pm.cutoff}) — if approved in time, this will be paid in the ${monthLabel(pm.month)} salary.`}
+        </div>
+        <button disabled={busy} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg disabled:opacity-50">{busy ? 'Submitting…' : 'Submit claim'}</button>
+      </form>
+    </div>
+    <div className={card}>
+      <h3 className="font-bold text-slate-800 mb-3">My expense claims</h3>
+      {claims.length === 0 ? <p className="text-sm text-slate-400">No expense claims yet.</p> : (
+        <div className="space-y-2">{claims.map(c => (
+          <div key={c.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <button type="button" onClick={() => setOpenId(p => p === c.id ? '' : c.id)} className="text-left flex-1">
+                <p className="font-medium text-slate-800">{c.category} · {inr(c.amount)}</p>
+                <p className="text-xs text-slate-500">{fmtDate(c.date)} · {c.description} · pay in {monthLabel(c.payrollMonth)}</p>
+              </button>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS[c.status] || 'bg-slate-100 text-slate-500'}`}>{{ pending_manager: 'awaiting manager', pending_hr: 'awaiting HR', approved: 'approved', rejected: 'rejected', reimbursed: 'reimbursed' }[c.status] || c.status}</span>
+                {c.status === 'pending_manager' && <button onClick={() => cancel(c)} className="text-xs text-red-600 hover:underline">Cancel</button>}
+              </div>
+            </div>
+            {openId === c.id && (
+              <div className="mt-2">
+                {c.managerActionAt && <p className="text-xs text-slate-500 mb-1">Manager: {c.managerDecision}{c.managerComment ? ` — "${c.managerComment}"` : ''}</p>}
+                <AttachmentPanel entityType="hr_expense" entityId={c.id} editable={false} label="" hint="No attachment." />
+              </div>
+            )}
+          </div>))}</div>)}
+    </div>
+  </>)
+}
+
 function Payslips({ emp }) {
   const [slips, setSlips] = useState([]); const [open, setOpen] = useState('')
-  useEffect(() => { rowsFor('hr_salary_slips', emp.id).then(r => setSlips(r.sort((a, b) => String(b.month).localeCompare(String(a.month))))).catch(() => {}) }, [emp.id])
+  const [busy, setBusy] = useState(''); const [err, setErr] = useState('')
+  // Only finalised (paid) payslips — a month still processing (not yet marked paid in HR > Salary) isn't shown here until it is.
+  useEffect(() => { rowsFor('hr_salary_slips', emp.id).then(r => setSlips(r.filter(s => s.status === 'paid').sort((a, b) => String(b.month).localeCompare(String(a.month))))).catch(() => {}) }, [emp.id])
   const lines = s => [['Gross salary', s.baseSalary], ['PF (employee)', -s.pfEmployee], ['ESI (employee)', -s.esicEmployee], ['Professional tax', -(Number(s.ptEmployee) || 0)], ['Income tax (TDS)', -(Number(s.tdsEmployee) || 0)], ['Advances recovered', -s.advancesDeducted], ['Other deductions', -(Number(s.deductions) || 0)]].filter(([, v]) => v)
+  const run = async (key, fn) => { setErr(''); setBusy(key); try { await fn() } catch (e) { setErr(e.message || 'Something went wrong — please try again.') } finally { setBusy('') } }
   return (
     <div className={card}>
       <h3 className="font-bold text-slate-800 mb-3">Payslips</h3>
+      {err && <div className="p-2 bg-red-50 border border-red-200 rounded text-red-600 text-sm mb-3">{err}</div>}
       {slips.length === 0 ? <p className="text-sm text-slate-400">No payslips yet.</p> : slips.map(s => (
         <div key={s.id} className="border border-slate-200 rounded-lg mb-2">
           <button onClick={() => setOpen(open === s.id ? '' : s.id)} className="w-full flex items-center justify-between p-3 text-sm">
@@ -276,9 +422,9 @@ function Payslips({ emp }) {
               {lines(s).map(([k, v]) => <div key={k} className="flex justify-between py-1 border-t border-slate-100"><span className="text-slate-600">{k}</span><span className={v < 0 ? 'text-red-600' : ''}>{inr(v)}</span></div>)}
               <div className="flex justify-between py-1 border-t border-slate-300 font-bold"><span>Net pay</span><span>{inr(s.netSalary)}</span></div>
               {s.paidOn && <p className="text-xs text-slate-400 mt-1">Paid on {fmtDate(s.paidOn)}</p>}
-              <button onClick={() => window.print()} className="mt-2 text-xs text-blue-600 hover:underline">🖨 Print</button>
-              <button onClick={async () => { try { const { downloadPayslip } = await import('../hr/utils/payslipPdf.js'); await downloadPayslip(s, emp) } catch (e) { console.error(e) } }} className="mt-2 ml-3 text-xs text-blue-600 hover:underline">⬇ Download PDF</button>
-              <button onClick={async () => { try { const { downloadTaxStatement } = await import('../hr/utils/taxStatementPdf.js'); await downloadTaxStatement(s, emp) } catch (e) { console.error(e) } }} className="mt-2 ml-3 text-xs text-blue-600 hover:underline">⬇ Tax statement (FY)</button>
+              <button disabled={busy === 'print' + s.id} onClick={() => run('print' + s.id, async () => { const { openPayslipPdf } = await import('../hr/utils/payslipPdf.js'); await openPayslipPdf(s, emp) })} className="mt-2 text-xs text-blue-600 hover:underline disabled:opacity-50">{busy === 'print' + s.id ? 'Opening…' : '🖨 Print'}</button>
+              <button disabled={busy === 'dl' + s.id} onClick={() => run('dl' + s.id, async () => { const { downloadPayslip } = await import('../hr/utils/payslipPdf.js'); await downloadPayslip(s, emp) })} className="mt-2 ml-3 text-xs text-blue-600 hover:underline disabled:opacity-50">{busy === 'dl' + s.id ? 'Preparing…' : '⬇ Download PDF'}</button>
+              <button disabled={busy === 'tax' + s.id} onClick={() => run('tax' + s.id, async () => { const { downloadTaxStatement } = await import('../hr/utils/taxStatementPdf.js'); await downloadTaxStatement(s, emp) })} className="mt-2 ml-3 text-xs text-blue-600 hover:underline disabled:opacity-50">{busy === 'tax' + s.id ? 'Preparing…' : '⬇ Tax statement (FY)'}</button>
             </div>)}
         </div>))}
     </div>

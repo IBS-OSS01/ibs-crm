@@ -56,3 +56,6 @@ node_modules_list.txt
 
 # database backups (business data)
 backups/
+
+# Shared reference documents (payroll/personal data)
+/Documents/

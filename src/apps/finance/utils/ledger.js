@@ -320,6 +320,10 @@ export function manualEntryLines(journalEntries = []) {
       sourceDocNumber: je.reference || je.id,
       description: l.description || je.memo || '',
       ...(l.costCentreId || je.costCentreId ? { costCentreId: l.costCentreId || je.costCentreId } : {}),     // project, per line (or for the whole entry)
+      // A manual entry can carry the same party-control fields a voucher/invoice line does (partyType, partyId, partyName,
+      // billKey, onAccount, dueDate) — so a correction posted straight to 1200/2100 still shows up in that customer's/vendor's
+      // outstanding and aging, instead of sitting there as an untagged amount.
+      ...(l.partyType ? { partyType: l.partyType, partyId: l.partyId || '', partyName: l.partyName || '', ...(l.billKey ? { billKey: l.billKey, billRef: l.billRef || je.reference || '' } : { onAccount: true }), ...(l.dueDate ? { dueDate: l.dueDate } : {}) } : {}),
     }))
   )
 }
