@@ -27,6 +27,11 @@ const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null && v
 // Punching is allowed only within 100 m of the assigned location; a location can ask for less, never more.
 export const MAX_RADIUS_M = 100
 const radiusOf = (loc) => Math.min(MAX_RADIUS_M, Math.max(10, num(loc?.radiusM, MAX_RADIUS_M)))
+// Overtime: a day is 9 hours. Staying past that only counts as overtime once the extra time is itself more than 2 hours —
+// under that it's not worth tracking, so 9h30m worked is still 0 overtime, but 11h30m worked is 2h30m overtime (the full extra).
+const FULL_DAY_MIN = 9 * 60
+const OT_MIN_EXTRA_MIN = 2 * 60
+const overtimeOf = (workedMin) => { const extra = Math.max(0, workedMin - FULL_DAY_MIN); return extra > OT_MIN_EXTRA_MIN ? extra : 0 }
 
 // the company's local clock: { date: 'YYYY-MM-DD', min: minutes since midnight }
 export function localClock(nowMs, offsetMin) {
@@ -70,7 +75,7 @@ export async function punch(body, ctx, env, HttpError) {
   const todayRow = (await env.DB.prepare("SELECT id, v, data FROM docs WHERE col = 'hr_attendance' AND json_extract(data,'$.employeeId') = ? AND json_extract(data,'$.date') = ? ORDER BY id LIMIT 1").bind(emp.id, clock.date).first())
   const today = todayRow ? { id: todayRow.id, v: todayRow.v, ...parse(todayRow.data) } : null
 
-  const pub = (d) => d && ({ id: d.id, date: d.date, status: d.status, punchIn: d.punchIn || null, punchOut: d.punchOut || null, late: !!d.late, lateByMin: d.lateByMin || 0, needsReview: !!d.needsReview })
+  const pub = (d) => d && ({ id: d.id, date: d.date, status: d.status, punchIn: d.punchIn || null, punchOut: d.punchOut || null, late: !!d.late, lateByMin: d.lateByMin || 0, workedMin: d.workedMin || 0, overtimeMin: d.overtimeMin || 0, needsReview: !!d.needsReview })
   const locOut = loc && { id: loc.id, name: loc.name, lat: loc.lat, lng: loc.lng, radiusM: radiusOf(loc), shiftStart: emp.shiftStart || loc.shiftStart || '', graceMin: grace, outsideRule: 'block' }
   if (action === 'status') return { employee: { id: emp.id, name: emp.name }, location: locOut, date: clock.date, time: fmt(clock.min), now: nowMs, today: pub(today) }
 
@@ -109,8 +114,9 @@ export async function punch(body, ctx, env, HttpError) {
     if (today.punchOut) fail(409, 'already-out', `You already punched out today at ${fmt(localClock(Date.parse(today.punchOut), offset).min)}.`)
     const workedMin = Math.max(0, Math.round((nowMs - Date.parse(today.punchIn)) / 60000))
     const halfDayMin = num(loc?.halfDayMin, 240)
+    const overtimeMin = overtimeOf(workedMin)
     doc = {
-      ...today, punchOut: iso, punchOutGeo: geo, geoStatusOut: geoStatus, workedMin,
+      ...today, punchOut: iso, punchOutGeo: geo, geoStatusOut: geoStatus, workedMin, overtimeMin,
       suggestedStatus: workedMin < halfDayMin ? 'half-day' : '',
       needsReview: !!today.needsReview || geoStatus !== 'inside' || workedMin < halfDayMin, updatedAt: iso,
     }

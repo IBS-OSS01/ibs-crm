@@ -7,6 +7,7 @@
 //   POST /v1/stamps  { cols: [..] }                                 → { stamps: { col: u } }     (cheap "did anything change?" check)
 //   POST /v1/count   { col }                                        → { n }
 //   POST /v1/punch   { action: 'status'|'in'|'out', lat?, lng?, accuracy? } → attendance punch (server clock + geofence), see punch.js
+//   POST /v1/resolve-maps-link { url }                              → { finalUrl }  (follows a shortened Google Maps link so the browser can read its coordinates), see maps.js
 //   POST /v1/commit  { ops: [{t, col, id, data?, merge?}], expect?: [{col, id, v}] } → { ok, stamps, docs, vers }
 //                    (expect: the write is refused with 409 "aborted" if any listed document is no longer at that version; v 0 = must not exist)
 //
@@ -17,6 +18,7 @@ import { verifyIdToken } from './auth.js'
 import { allowed } from './rules.js'
 import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
 import { punch } from './punch.js'
+import { resolveMapsLink } from './maps.js'
 import { applyMfa, handleMfa } from './mfa.js'
 import { REVEALABLE, isHr, isScoped, visibleEmployees, scopeOf, stripEmployee, canWriteRow, auditStmts, logAudit, isSensitiveRead } from './hrprivacy.js'
 
@@ -236,6 +238,7 @@ export default {
         case '/v1/count': return reply(req, env, await count(body, ctx, env))
         case '/v1/commit': return reply(req, env, await commit(body, ctx, env))
         case '/v1/punch': return reply(req, env, await punch(body, ctx, env, HttpError))
+        case '/v1/resolve-maps-link': return reply(req, env, await resolveMapsLink(body, ctx, env, HttpError))
         case '/v1/audit-reveal': {      // someone un-masked an ID / bank number on screen: log it (field name only, never the value)
           need(ctx.provisioned, 403, 'forbidden', 'Not provisioned')
           const field = String(body.field || ''), emp = String(body.emp || '')

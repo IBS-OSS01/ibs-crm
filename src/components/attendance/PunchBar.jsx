@@ -43,19 +43,20 @@ export default function PunchBar() {
       const r = await callWorker('/v1/punch', { action, ...pos })
       setSt(s => ({ ...s, today: r.today }))
       const where = r.distanceM !== null && r.distanceM !== undefined ? ` · ${r.distanceM} m from ${st.location?.name || 'your location'}` : ' · no location assigned to you yet'
+      const ot = r.today?.overtimeMin > 0 ? ` · ${(r.today.overtimeMin / 60).toFixed(1)}h overtime` : ''
       setMsg({ ok: true, text: action === 'in'
         ? `Punched in at ${r.time}${r.late ? ` — ${r.lateByMin} min late, your manager has been told` : ''}${where}`
-        : `Punched out at ${r.time}${where}` })
+        : `Punched out at ${r.time}${where}${ot}` })
     } catch (e) { setMsg({ ok: false, text: e.message }) }
     finally { setBusy(false) }
   }
 
   return (
-    <div className={`px-4 py-1.5 text-xs flex items-center gap-3 flex-wrap border-b ${state === 'working' ? 'bg-green-50 border-green-200 text-green-800' : state === 'done' ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
-      <span className="font-semibold">📍 {state === 'out-of-office' ? 'You have not punched in today' : state === 'working' ? `In since ${hm(t.punchIn)}${t.late ? ` (${t.lateByMin} min late)` : ''}` : `Today: ${hm(t.punchIn)} – ${hm(t.punchOut)}`}</span>
+    <div className={`px-4 py-2 text-xs flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 border-b ${state === 'working' ? 'bg-green-50 border-green-200 text-green-800' : state === 'done' ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+      <span className="font-semibold">📍 {state === 'out-of-office' ? 'You have not punched in today' : state === 'working' ? `In since ${hm(t.punchIn)}${t.late ? ` (${t.lateByMin} min late)` : ''}` : `Today: ${hm(t.punchIn)} – ${hm(t.punchOut)}${t.overtimeMin > 0 ? ` (${(t.overtimeMin / 60).toFixed(1)}h overtime)` : ''}`}</span>
       {state !== 'done' && (
         <button onClick={() => doPunch(state === 'working' ? 'out' : 'in')} disabled={busy}
-          className={`px-3 py-1 rounded-lg font-bold text-white disabled:opacity-50 ${state === 'working' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'}`}>
+          className={`self-start px-4 py-1.5 rounded-lg font-bold text-white disabled:opacity-50 ${state === 'working' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'}`}>
           {busy ? 'Checking location…' : state === 'working' ? 'Punch out' : 'Punch in'}
         </button>
       )}

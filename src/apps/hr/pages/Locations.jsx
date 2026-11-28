@@ -1,12 +1,29 @@
 import React, { useState, useEffect } from 'react'
-import { collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from '../../../lib/cachedFirestore'
+import { collection, getDocs, addDoc, doc, updateDoc, deleteDoc, callWorker } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { getPosition } from '../../../components/attendance/PunchBar.jsx'
 
 // Work locations (office, factory, site) that attendance punches are checked against. Each employee is assigned one on the Employees page.
 const MAX_RADIUS = 100     // the server never accepts a punch from further than this
-const empty = { name: '', lat: '', lng: '', radiusM: MAX_RADIUS, shiftStart: '09:30', graceMin: 15, halfDayMin: 240, outsideRule: 'block' }
+const empty = { name: '', lat: '', lng: '', radiusM: MAX_RADIUS, shiftStart: '', graceMin: 15, halfDayMin: 240, outsideRule: 'block' }
+
+// Pull a latitude/longitude out of whatever was pasted: plain "17.58, 78.47", a full Google Maps link (the pin's own
+// !3d..!4d.. if the link has one, else the q=/query= pin, else the @lat,lng map centre), or a shortened maps.app.goo.gl /
+// goo.gl/maps link once the server has followed its redirect.
+function coordsFromText(text) {
+  const t = text.trim()
+  const plain = /^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/.exec(t)
+  if (plain) return { lat: Number(plain[1]), lng: Number(plain[2]) }
+  const pin = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t)
+  if (pin) return { lat: Number(pin[1]), lng: Number(pin[2]) }
+  const q = /[?&](?:q|query)=(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t)
+  if (q) return { lat: Number(q[1]), lng: Number(q[2]) }
+  const at = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t)
+  if (at) return { lat: Number(at[1]), lng: Number(at[2]) }
+  return null
+}
+const SHORT_LINK_RE = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i
 
 export default function Locations() {
   const { userProfile } = useAuth()
@@ -17,6 +34,8 @@ export default function Locations() {
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [pasted, setPasted] = useState('')
+  const [pasting, setPasting] = useState(false)
 
   const load = async () => {
     const snap = await getDocs(collection(db, 'hr_locations'))
@@ -30,6 +49,21 @@ export default function Locations() {
   const useHere = async () => {
     setErr('')
     try { const p = await getPosition(); setForm(f => ({ ...f, lat: p.lat.toFixed(6), lng: p.lng.toFixed(6) })) } catch (e) { setErr(e.message) }
+  }
+  const useLink = async () => {
+    setErr(''); setPasting(true)
+    try {
+      let text = pasted.trim()
+      let coords = coordsFromText(text)
+      if (!coords && SHORT_LINK_RE.test(text)) {
+        const { finalUrl } = await callWorker('/v1/resolve-maps-link', { url: text })
+        text = finalUrl || text
+        coords = coordsFromText(text)
+      }
+      if (!coords) return setErr('Could not find coordinates in that — paste the full Google Maps link (with the pin dropped), or just "latitude, longitude".')
+      setForm(f => ({ ...f, lat: coords.lat.toFixed(6), lng: coords.lng.toFixed(6) }))
+      setPasted('')
+    } catch (e) { setErr(e.message) } finally { setPasting(false) }
   }
   const edit = (l) => { setEditing(l.id); setForm({ ...empty, ...l }); setShow(true); setErr('') }
   const save = async (ev) => {
@@ -72,11 +106,16 @@ export default function Locations() {
           <div><label className="block text-sm font-medium text-slate-700 mb-1">Latitude *</label><input className={inp} value={form.lat} onChange={e => set('lat', e.target.value)} placeholder="18.520430" /></div>
           <div><label className="block text-sm font-medium text-slate-700 mb-1">Longitude *</label><input className={inp} value={form.lng} onChange={e => set('lng', e.target.value)} placeholder="73.856743" /></div>
           <div className="col-span-2"><button type="button" onClick={useHere} className="px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-lg">📍 Use my current position</button>
-            <span className="text-xs text-slate-400 ml-2">Stand at the gate / middle of the site, or copy the coordinates from Google Maps (right-click → the numbers).</span></div>
+            <span className="text-xs text-slate-400 ml-2">Stand at the gate / middle of the site, or paste a Google Maps link below.</span></div>
+          <div className="col-span-2 flex gap-2 items-start">
+            <input value={pasted} onChange={e => setPasted(e.target.value)} placeholder="Paste a Google Maps link (Share → Copy link) or just the coordinates" className={`${inp} flex-1`} />
+            <button type="button" disabled={pasting || !pasted.trim()} onClick={useLink} className="px-3 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-lg disabled:opacity-50 whitespace-nowrap">{pasting ? 'Reading…' : 'Fill in'}</button>
+          </div>
           <div className="col-span-2"><label className="block text-sm font-medium text-slate-700 mb-1">Allowed distance (metres, 100 at most)</label><input type="number" min="10" max={MAX_RADIUS} className={inp} value={form.radiusM} onChange={e => set('radiusM', e.target.value)} />
             <p className="text-xs text-slate-400 mt-1">Nobody can punch in or out from further away than this — the punch is refused.</p></div>
-          <div><label className="block text-sm font-medium text-slate-700 mb-1">Shift starts at</label><input type="time" className={inp} value={form.shiftStart} onChange={e => set('shiftStart', e.target.value)} /></div>
-          <div><label className="block text-sm font-medium text-slate-700 mb-1">Grace period (minutes)</label><input type="number" min="0" className={inp} value={form.graceMin} onChange={e => set('graceMin', e.target.value)} /></div>
+          <div><label className="block text-sm font-medium text-slate-700 mb-1">Shift starts at (optional)</label><input type="time" className={inp} value={form.shiftStart} onChange={e => set('shiftStart', e.target.value)} />
+            <p className="text-xs text-slate-400 mt-1">Leave blank for flexible hours — no "late" will ever be marked.</p></div>
+          <div><label className="block text-sm font-medium text-slate-700 mb-1">Grace period (minutes)</label><input type="number" min="0" className={inp} value={form.graceMin} onChange={e => set('graceMin', e.target.value)} disabled={!form.shiftStart} /></div>
           <div className="col-span-2"><label className="block text-sm font-medium text-slate-700 mb-1">Suggest "half day" when they work less than (minutes)</label><input type="number" min="0" className={inp} value={form.halfDayMin} onChange={e => set('halfDayMin', e.target.value)} /></div>
           <div className="col-span-2 flex gap-2"><button disabled={busy} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg disabled:opacity-50">{busy ? 'Saving…' : 'Save location'}</button></div>
         </form>
@@ -91,7 +130,7 @@ export default function Locations() {
                 <tr key={l.id}>
                   <td className="px-4 py-2"><div className="font-medium text-slate-800">{l.name}</div><div className="text-xs text-slate-400">{Number(l.lat).toFixed(5)}, {Number(l.lng).toFixed(5)}</div></td>
                   <td className="px-4 py-2">{Math.min(MAX_RADIUS, l.radiusM || MAX_RADIUS)} m</td>
-                  <td className="px-4 py-2">{l.shiftStart || '—'} <span className="text-xs text-slate-400">(+{l.graceMin ?? 15} min)</span></td>
+                  <td className="px-4 py-2">{l.shiftStart ? <>{l.shiftStart} <span className="text-xs text-slate-400">(+{l.graceMin ?? 15} min)</span></> : <span className="text-slate-400">Flexible</span>}</td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">{isAdmin && <><button onClick={() => edit(l)} className="text-blue-600 text-xs font-medium mr-3">Edit</button><button onClick={() => remove(l)} className="text-red-600 text-xs font-medium">Delete</button></>}</td>
                 </tr>
               ))}

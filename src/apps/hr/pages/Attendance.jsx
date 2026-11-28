@@ -4,12 +4,13 @@ import { collection, getDocs, writeBatch, doc, query, where } from '../../../lib
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
-const STATUS_CYCLE = ['present', 'absent', 'half-day', 'paid-leave']
+const STATUS_CYCLE = ['present', 'absent', 'half-day', 'paid-leave', 'week-off']
 const STATUS_META = {
   present:     { label: 'P',  bg: 'bg-green-100 text-green-800',  full: 'Present' },
   absent:      { label: 'A',  bg: 'bg-red-100 text-red-700',      full: 'Absent' },
   'half-day':  { label: 'H',  bg: 'bg-amber-100 text-amber-700',  full: 'Half Day' },
   'paid-leave':{ label: 'PL', bg: 'bg-blue-100 text-blue-700',    full: 'Paid Leave' },
+  'week-off':  { label: 'W',  bg: 'bg-slate-200 text-slate-700',  full: 'Week Off' },
   '':          { label: '—',  bg: 'bg-slate-100 text-slate-400',  full: 'Not marked' },
 }
 
@@ -50,8 +51,8 @@ export default function Attendance() {
     getDocs(q).then(snap => {
       const map = {}
       snap.forEach(d => {
-        const { date, status, punchIn, punchOut, late } = d.data()
-        if (date && date.startsWith(monthStr)) map[date] = { status, docId: d.id, punchIn, punchOut, late }
+        const { date, status, punchIn, punchOut, late, overtimeMin } = d.data()
+        if (date && date.startsWith(monthStr)) map[date] = { status, docId: d.id, punchIn, punchOut, late, overtimeMin }
       })
       setRecords(map)
     }).catch(console.error)
@@ -89,7 +90,7 @@ export default function Attendance() {
   }
 
   // Summary counts
-  const summary = { present: 0, absent: 0, 'half-day': 0, 'paid-leave': 0 }
+  const summary = { present: 0, absent: 0, 'half-day': 0, 'paid-leave': 0, 'week-off': 0 }
   Object.values(records).forEach(r => { if (r.status && summary[r.status] !== undefined) summary[r.status]++ })
 
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
@@ -149,7 +150,7 @@ export default function Attendance() {
                 const sun = isSunday(year, month, day)
                 return (
                   <button key={day} onClick={() => !sun && toggle(day)}
-                    title={`${day} ${MONTHS[month]} — ${meta.full}${records[dateStr]?.punchIn ? ` · in ${new Date(records[dateStr].punchIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${records[dateStr].punchOut ? ` out ${new Date(records[dateStr].punchOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}${records[dateStr].late ? " (late)" : ""}` : ""}`}
+                    title={`${day} ${MONTHS[month]} — ${meta.full}${records[dateStr]?.punchIn ? ` · in ${new Date(records[dateStr].punchIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${records[dateStr].punchOut ? ` out ${new Date(records[dateStr].punchOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}${records[dateStr].late ? " (late)" : ""}${records[dateStr].overtimeMin > 0 ? ` · ${(records[dateStr].overtimeMin / 60).toFixed(1)}h overtime` : ""}` : ""}`}
                     className={`relative rounded-lg p-1 text-center transition ${sun ? 'bg-slate-50 cursor-default' : `${meta.bg} hover:opacity-80 cursor-pointer`} ${isToday ? 'ring-2 ring-blue-500' : ''}`}>
                     <div className="text-xs text-slate-500">{day}</div>
                     <div className="text-xs font-bold">{sun ? '—' : meta.label}</div>
@@ -160,12 +161,13 @@ export default function Attendance() {
           </div>
 
           {/* Summary */}
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
               { k: 'present', label: 'Present', color: 'text-green-700 bg-green-50 border-green-200' },
               { k: 'absent', label: 'Absent', color: 'text-red-700 bg-red-50 border-red-200' },
               { k: 'half-day', label: 'Half Day', color: 'text-amber-700 bg-amber-50 border-amber-200' },
               { k: 'paid-leave', label: 'Paid Leave', color: 'text-blue-700 bg-blue-50 border-blue-200' },
+              { k: 'week-off', label: 'Week Off', color: 'text-slate-700 bg-slate-100 border-slate-300' },
             ].map(({ k, label, color }) => (
               <div key={k} className={`rounded-xl border p-3 text-center ${color}`}>
                 <p className="text-2xl font-bold">{summary[k]}</p>
