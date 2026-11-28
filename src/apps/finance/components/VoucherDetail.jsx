@@ -1,11 +1,13 @@
 // "Voucher display" — the double-entry behind any voucher, plus Edit / Cancel /
 // Print / Delete for vouchers that live in finance_vouchers.
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../context/AuthContext'
 import { cancelVoucher, deleteVoucher, getBooksLockDate, VoucherError } from '../utils/voucherService.js'
-import { VOUCHER_TYPES, fmtAmt, num } from '../utils/financeConstants.js'
+import { VOUCHER_TYPES, fmtAmt, num, todayStr } from '../utils/financeConstants.js'
 import { amountInWords } from '../utils/indiaConstants.js'
+import { openBillMap, payStatus } from '../utils/outstanding.js'
+import PayStatus from './PayStatus.jsx'
 import { Badge, btnGhost, btnPrimary, useFinancePerms } from './FinanceUI.jsx'
 import AttachmentPanel from './AttachmentPanel.jsx'
 import { PO_TERMS, termsHtml } from '../utils/poTerms.js'
@@ -67,19 +69,40 @@ function printVoucher(entry, voucher, lines, seller) {
   w.document.write(html); w.document.close(); setTimeout(() => w.print(), 400)
 }
 
-export default function VoucherDetail({ entry, voucher, lines, seller, stockItems = [], extraActions = [], onClose, onChanged }) {
+export default function VoucherDetail({ entry, voucher, lines, seller, stockItems = [], allLines, extraActions = [], onClose, onChanged, onOpenKey }) {
   const itemName = (id) => stockItems.find(i => i.id === id)?.name || id
   const navigate = useNavigate()
   const { user, userProfile } = useAuth()
   const { canWrite, isAdmin } = useFinancePerms()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const cancelled = voucher?.status === 'cancelled'
+  // A sales invoice or a purchase bill is a "bill" — it can have payments/receipts linked to it, and a balance still due.
+  const billInfo = useMemo(() => {
+    if (!entry || cancelled || entry.memo || !allLines) return null
+    const isInvoice = entry.collection === 'finance_invoices' && entry.kind === 'sales'
+    const isPurchase = entry.collection === 'finance_vouchers' && voucher?.voucherType === 'purchase'
+    if (!isInvoice && !isPurchase) return null
+    const kind = isInvoice ? 'receivable' : 'payable'
+    const partyId = isInvoice ? (voucher?.customerId || '') : (voucher?.partyId || '')
+    const partyName = isInvoice ? (voucher?.billToName || '') : (voucher?.partyName || '')
+    if (!partyName) return null
+    const map = openBillMap(allLines, { kind, company: entry.company, asOf: todayStr() })
+    const st = payStatus(map, entry.lineKey, entry.amount)
+    const settleSide = kind === 'receivable' ? 'credit' : 'debit'
+    const linked = allLines.filter(l => l.allocatesTo === entry.lineKey)
+      .map(l => ({ date: l.date, sourceType: l.sourceType, sourceId: l.sourceId, docNo: l.sourceDocNumber, amount: num(l[settleSide]) }))
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+    return { kind, partyId, partyName, st, linked, newType: isInvoice ? 'receipt' : 'payment' }
+  }, [entry, voucher, allLines, cancelled])
   if (!entry) return null
   const meta = VOUCHER_TYPES[entry.kind] || { label: entry.kind, color: 'bg-slate-100 text-slate-600' }
   const isNewVoucher = entry.collection === 'finance_vouchers'
-  const cancelled = voucher?.status === 'cancelled'
   const legacy = LEGACY_PAGES[entry.collection]
   const totalDr = lines.reduce((s, l) => s + num(l.debit), 0)
+  const addPaymentUrl = billInfo && billInfo.st.state !== 'paid'
+    ? `/finance/vouchers/${billInfo.newType}?new=1&company=${encodeURIComponent(entry.company)}&party=${encodeURIComponent(billInfo.partyId)}&partyName=${encodeURIComponent(billInfo.partyName)}&billKey=${encodeURIComponent(entry.lineKey)}&billDoc=${encodeURIComponent(entry.number)}&billAmt=${billInfo.st.pending}`
+    : null
 
   const doCancel = async () => {
     const reason = window.prompt('Reason for cancelling this voucher (kept in the audit trail):')
@@ -173,6 +196,30 @@ export default function VoucherDetail({ entry, voucher, lines, seller, stockItem
             </table>
           </div>
 
+          {billInfo && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Payments</p>
+                <PayStatus st={billInfo.st} today={todayStr()} />
+              </div>
+              {billInfo.linked.length > 0 ? (
+                <ul className="text-sm text-slate-700 divide-y divide-slate-100">
+                  {billInfo.linked.map((l, i) => (
+                    <li key={i} className={`py-1 flex justify-between ${onOpenKey ? 'cursor-pointer hover:text-blue-700' : ''}`}
+                      onClick={() => onOpenKey?.(`${l.sourceType}:${l.sourceId}`)}>
+                      <span className="font-mono text-xs">{l.docNo}<span className="text-slate-400 font-sans"> · {l.date}</span></span>
+                      <span>₹{fmtAmt(l.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-xs text-slate-400">No payment linked to this bill yet{billInfo.st.state === 'paid' ? ' — settled on account / against another bill.' : '.'}</p>}
+              {canWrite && addPaymentUrl && (
+                <button onClick={() => { onClose(); navigate(addPaymentUrl) }} className="mt-2 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg">
+                  + Add Payment
+                </button>
+              )}
+            </div>
+          )}
           {isNewVoucher && voucher && <AttachmentPanel entityType={voucher.voucherType} entityId={voucher.id} company={voucher.company} editable={canWrite && !cancelled} />}
           {entry.narration && <p className="text-sm text-slate-600"><b>Narration:</b> {entry.narration}</p>}
           {(voucher?.voucherType === 'purchase_order' || entry.kind === 'purchase_order') && <details className="text-sm"><summary className="cursor-pointer text-blue-700 font-medium">Terms &amp; conditions (printed with this order)</summary><pre className="whitespace-pre-wrap text-xs text-slate-600 mt-2 max-h-72 overflow-y-auto font-sans">{voucher?.termsAndConditions || PO_TERMS}</pre></details>}

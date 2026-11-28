@@ -27,8 +27,8 @@ export function useVoucherModal({ raw, allLines, reload, extraActions }) {
     const voucher = entry.collection === 'finance_vouchers' ? raw.vouchers.find(v => v.id === entry.id)
       : entry.collection === 'finance_invoices' ? invoiceView((raw.invoices || []).find(v => v.id === entry.id)) : null
     modal = (
-      <VoucherDetail entry={entry} voucher={voucher} lines={lines} seller={raw.companySettings?.[entry.company]} stockItems={raw.stockItems}
-        extraActions={extraActions ? extraActions(entry) : []} onClose={() => setEntry(null)} onChanged={reload} />
+      <VoucherDetail entry={entry} voucher={voucher} lines={lines} seller={raw.companySettings?.[entry.company]} stockItems={raw.stockItems} allLines={allLines}
+        extraActions={extraActions ? extraActions(entry) : []} onClose={() => setEntry(null)} onChanged={reload} onOpenKey={openKey} />
     )
   }
   return { open: setEntry, openKey, modal }

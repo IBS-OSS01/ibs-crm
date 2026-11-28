@@ -77,7 +77,9 @@ function useBills({ allLines, kind, company, party, date, initial, fx }) {
     if (!party) return []
     const bills = pendingBillsForParty(allLines, { kind, company, partyName: party.name, partyId: party.id, asOf: '9999-12-31' })
     const own = {}, ownFc = {}
-    ;(initial?.allocations || []).forEach(a => { own[a.billKey] = (own[a.billKey] || 0) + num(a.amount); ownFc[a.billKey] = (ownFc[a.billKey] || 0) + num(a.fcAmount) })
+    // Only a voucher that already exists (has an id) has its allocation baked into `bills` above, needing to be added
+    // back so it can be re-decided. A brand-new voucher — a prefill from "Add Payment" included — isn't in there yet.
+    ;(initial?.id ? (initial?.allocations || []) : []).forEach(a => { own[a.billKey] = (own[a.billKey] || 0) + num(a.amount); ownFc[a.billKey] = (ownFc[a.billKey] || 0) + num(a.fcAmount) })
     const today = new Date(todayStr() + 'T00:00:00')
     return bills
       .filter(b => (fx?.isFc ? b.currency === fx.currency : !b.currency))

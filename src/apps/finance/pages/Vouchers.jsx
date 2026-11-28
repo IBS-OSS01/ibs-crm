@@ -30,7 +30,7 @@ export default function Vouchers() {
   const data = useFinanceData(['hsnCodes', 'tdsSections', 'costCentres'])
   const { raw, loading, reload } = data
   const { open, modal } = useVoucherModal({ raw, allLines: data.allLines, reload })
-  const [company, setCompany] = useState('UIPL')
+  const [company, setCompany] = useState(() => params.get('company') || 'UIPL')
   const [q, setQ] = useState('')
   const today = new Date().toLocaleDateString('en-CA')
   const openBills = useMemo(() => (type === 'purchase' && data.allLines ? openBillMap(data.allLines, { kind: 'payable', company, asOf: today }) : null), [data.allLines, type, company, today]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -48,12 +48,24 @@ export default function Vouchers() {
     return { company: po.company, partyId: po.partyId, warehouseId: po.warehouseId, purchaseOrderId: po.id, purchaseOrderNumber: po.voucherNumber, costCentreId: po.costCentreId || '', applyGst: po.applyGst, creditDays: creditDaysFromTerms(vend?.paymentTerms),
       items: lines.map(l => ({ ...l.item, qty: l.pending, poLine: l.index })), narration: `Against ${po.voucherNumber}` }
   }, [poId, raw])
+  // "Add Payment" from an invoice / bill's detail view: prefill the party and tick that one bill for its pending amount.
+  const billKey = params.get('billKey')
+  const billParty = params.get('party')
+  const billPartyName = params.get('partyName')
+  const billDoc = params.get('billDoc')
+  const billAmt = params.get('billAmt')
   const editing = useMemo(() => {
     if (!raw) return null
     if (editId) return raw.vouchers.find(v => v.id === editId) || null
     const src = cloneId ? raw.vouchers.find(v => v.id === cloneId) : null          // clone: same entry, new number, today's date
-    return src ? cloneVoucher(src, today) : null
-  }, [editId, cloneId, raw, today])
+    if (src) return cloneVoucher(src, today)
+    if (creating && billKey && ['receipt', 'payment'].includes(type) && billPartyName) {
+      // partyAmount must match the allocation total, or the form's on-account calc (partyAmount − allocated) goes negative.
+      return { _clone: true, company, date: today, partyId: billParty || '', partyName: billPartyName, partyAmount: Number(billAmt) || 0,
+        allocations: billAmt ? [{ billKey, docNumber: billDoc || '', amount: Number(billAmt) }] : [] }
+    }
+    return null
+  }, [editId, cloneId, raw, today, creating, billKey, billParty, billPartyName, billDoc, billAmt, type, company])
 
   const closeForm = () => (type === 'credit_note' ? navigate('/finance/invoices?tab=creditnotes', { replace: true }) : setParams({}, { replace: true }))
   const saved = () => { invalidateFinanceCache(); reload(); closeForm() }
@@ -119,7 +131,7 @@ export default function Vouchers() {
         {type !== 'credit_note' && <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm flex-wrap">
           {NEW_VOUCHER_TYPES.filter(t => t !== 'credit_note').map(t => <button key={t} onClick={() => navigate(`/finance/vouchers/${t}`)} className={`px-3 py-1.5 font-medium ${t === type ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{VOUCHER_TYPES[t].label}</button>)}
         </div>}
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" className={`${inputCls} w-48`} />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${label.toLowerCase()} — number, party, narration...`} className={`${inputCls} w-64`} />
       </>}>
       {!canWrite && <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-700 text-sm">You have view-only access to Finance — vouchers can be opened but not created or edited.</div>}
       {form}
