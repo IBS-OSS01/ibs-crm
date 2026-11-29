@@ -58,10 +58,21 @@ export default function Salary() {
       const data = []; snap.forEach(d => data.push({ id: d.id, ...d.data() }))
       setSlips(data)
       // Has this month already been posted to the books? If so, disable "Post to books" to avoid a duplicate posting.
+      // Older months were booked by hand as a plain journal entry before this button existed — a journal dated in this
+      // month whose memo mentions "salary" counts as posted too, not just this app's own payroll voucher.
       const vq = query(collection(db, 'finance_vouchers'), where('voucherType', '==', 'payroll'), where('month', '==', monthKey))
       const vsnap = await getDocs(vq)
       let posted = null
       vsnap.forEach(d => { const v = { id: d.id, ...d.data() }; if (v.status !== 'cancelled') posted = v })
+      if (!posted) {
+        const jq = query(collection(db, 'finance_journal_entries'), where('date', '>=', `${monthKey}-01`), where('date', '<=', `${monthKey}-31`))
+        const jsnap = await getDocs(jq)
+        jsnap.forEach(d => {
+          if (posted) return
+          const j = d.data()
+          if (j.status !== 'cancelled' && /salary/i.test(j.memo || '')) posted = { id: d.id, voucherNumber: j.reference || 'journal entry' }
+        })
+      }
       setPostedVoucher(posted)
       // Approved expense claims waiting to be added to this month's salary
       const rq = query(collection(db, 'hr_expenses'), where('status', '==', 'approved'), where('payrollMonth', '==', monthKey))
@@ -183,7 +194,9 @@ export default function Salary() {
               className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white">
               {postedVoucher ? `✓ Posted (${postedVoucher.voucherNumber})` : 'Post to books'}
             </button>
-            <button onClick={() => navigate('/finance/payroll/paid')} className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg">Confirm payments</button>
+            <button onClick={() => navigate('/finance/payroll/paid')} disabled={slips.length > 0 && paidCount === slips.length}
+              title={slips.length > 0 && paidCount === slips.length ? 'Everyone is already marked paid for this month.' : ''}
+              className="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white">Confirm payments</button>
           </>)}
           {isAdmin && (
             <button onClick={generatePayroll} disabled={generating}

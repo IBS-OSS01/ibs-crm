@@ -5,6 +5,7 @@ import HRDashboard from './pages/HRDashboard.jsx'
 import Employees from './pages/Employees.jsx'
 import EmployeeProfile from './pages/EmployeeProfile.jsx'
 import EmployeeImport from './pages/EmployeeImport.jsx'
+import ProfileRequests from './pages/ProfileRequests.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import BreachRegister from './pages/BreachRegister.jsx'
 import PrivacyAdmin from './pages/PrivacyAdmin.jsx'
@@ -15,6 +16,7 @@ import Benefits from './pages/Benefits.jsx'
 import Attendance from './pages/Attendance.jsx'
 import TeamAttendance from './pages/TeamAttendance.jsx'
 import Locations from './pages/Locations.jsx'
+import ShiftSchedule from './pages/ShiftSchedule.jsx'
 import Leaves from './pages/Leaves.jsx'
 import Holidays from './pages/Holidays.jsx'
 import Maternity from './pages/Maternity.jsx'
@@ -34,6 +36,7 @@ import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 
 const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
 const MANAGER_ROLES = ['admin','sales_manager','sales_director','project_manager','service_manager','solution_manager']
+const SHIFT_MANAGER_ROLES = ['admin', 'service_manager', 'project_manager']
 
 export default function HRApp() {
   const location = useLocation()
@@ -43,12 +46,13 @@ export default function HRApp() {
   const isManager = MANAGER_ROLES.includes(role)
 
   const isHrStaff = HR_STAFF.includes(role)
+  const canShiftSchedule = SHIFT_MANAGER_ROLES.includes(role)
   const t = (label, path, match) => ({ label, path, match: match || ((p) => p.startsWith(path)) })
   // top bar = groups; a group with several pages gets a second row. Routes are unchanged.
   const GROUPS = [
     { label: '📊 Dashboard', items: [t('Dashboard', '/hr', (p) => p === '/hr' || p === '/hr/')] },
-    { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Org Structure', '/hr/org'), ...(isHrStaff ? [t('Onboarding', '/hr/onboarding')] : []), t('Import', '/hr/import')] },
-    { label: '📅 Attendance', items: [t('My Attendance', '/hr/attendance', (p) => p.startsWith('/hr/attendance')), t('Team Attendance', '/hr/team-attendance'), t('Locations', '/hr/locations')] },
+    { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Org Structure', '/hr/org'), ...(isHrStaff ? [t('Onboarding', '/hr/onboarding'), t('Profile Requests', '/hr/profile-requests')] : []), t('Import', '/hr/import')] },
+    { label: '📅 Attendance', items: [t('My Attendance', '/hr/attendance', (p) => p.startsWith('/hr/attendance')), t('Team Attendance', '/hr/team-attendance'), t('Locations', '/hr/locations'), ...(canShiftSchedule ? [t('Shift Schedule', '/hr/shift-schedule')] : [])] },
     { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits'), t('Leave Schemes', '/hr/leave-schemes')] : [])] },
     { label: '💵 Payroll', items: [
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
@@ -87,6 +91,7 @@ export default function HRApp() {
           <Route path="/employees"        element={<Employees />} />
           <Route path="/employee/:id"     element={<EmployeeProfile />} />
           <Route path="/import"           element={<EmployeeImport />} />
+          <Route path="/profile-requests" element={<ProfileRequests />} />
           <Route path="/audit"            element={<AuditLog />} />
           <Route path="/breaches"         element={<BreachRegister />} />
           <Route path="/privacy"          element={<PrivacyAdmin />} />
@@ -97,6 +102,7 @@ export default function HRApp() {
           <Route path="/attendance"       element={<Attendance />} />
           <Route path="/team-attendance"  element={<TeamAttendance />} />
           <Route path="/locations"        element={<Locations />} />
+          <Route path="/shift-schedule"    element={<ShiftSchedule />} />
           <Route path="/leaves"           element={<Leaves />} />
           <Route path="/holidays"         element={<Holidays />} />
           <Route path="/maternity"        element={<Maternity />} />

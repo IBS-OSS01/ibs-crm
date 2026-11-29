@@ -19,6 +19,7 @@ import {
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { notifyTaskAssigned, notifyTaskCompleted } from '../../../lib/emailNotifications'
+import ProjectPicker from '../../../components/ProjectPicker.jsx'
 
 const OPEN_STAGES      = ['lead', 'prebid', 'bid', 'closing']
 const ACTIVE_STATUSES  = ['pending', 'accepted', 'in_progress']
@@ -475,13 +476,8 @@ export default function TasksHome() {
               {form.type === 'project' && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">Active Project *</label>
-                  <select value={form.projectId} onChange={e => setForm(f => ({ ...f, projectId: e.target.value }))}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="">— Select project —</option>
-                    {projects.map(p => (
-                      <option key={p.id} value={p.id}>{p.name || p.title || p.id}</option>
-                    ))}
-                  </select>
+                  <ProjectPicker projects={projects} value={form.projectId} onChange={id => setForm(f => ({ ...f, projectId: id }))}
+                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   {projects.length === 0 && <p className="text-xs text-amber-600 mt-1">No active projects found.</p>}
                 </div>
               )}

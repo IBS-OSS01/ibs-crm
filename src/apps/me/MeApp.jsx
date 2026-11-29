@@ -8,14 +8,17 @@ import { LEAVE_TYPES, daysBetween, leaveBalances } from '../hr/utils/leavePolicy
 import { useLeaveSchemes } from '../hr/utils/useLeaveSchemes.js'
 import { EXPENSE_CATEGORIES } from '../hr/utils/expenseCategories.js'
 import { payrollMonthFor, monthLabel } from '../hr/utils/expenseCutoff.js'
+import { DEFAULT_SHIFT_DEFS, DAY_KEYS, mondayOf, shiftTimeLabel, daysForRotation } from '../hr/utils/shifts.js'
 import AttachmentPanel, { useAttachmentDraft } from '../finance/components/AttachmentPanel.jsx'
 import { uploadAttachments } from '../finance/utils/attachments.js'
+import { getPendingRequest, submitChangeRequest } from '../hr/utils/profileChangeRequests.js'
+import { validateProfile } from '../hr/pages/EmployeeProfile.jsx'
 
 // My Space - the employee's own view: profile, compensation, leave, attendance, expenses, payslips, performance.
 // Thin first version; reads the same hr_* collections HR uses (rows filtered to this employee).
 
 const TABS = [
-  ['overview', '🏠 Overview'], ['comp', '💰 Compensation'], ['leave', '🏖️ Leave'],
+  ['overview', '🏠 Overview'], ['profile', '🪪 Profile'], ['comp', '💰 Compensation'], ['leave', '🏖️ Leave'],
   ['attendance', '📅 Attendance'], ['expenses', '🧾 Expenses'], ['payslips', '🧾 Payslips'], ['performance', '🎯 Performance'], ['privacy', '🔒 Privacy'],
 ]
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -61,11 +64,11 @@ export default function MeApp() {
     </div></div>
   )
 
-  return <MeLinked emp={emp} manager={manager} user={user} allEmp={allEmp} />
+  return <MeLinked emp={emp} setEmp={setEmp} manager={manager} user={user} allEmp={allEmp} />
 }
 
 // own component so the consent hook only runs once we know which employee this is
-function MeLinked({ emp, manager, user, allEmp }) {
+function MeLinked({ emp, setEmp, manager, user, allEmp }) {
   const [tab, setTab] = useState('overview')
   const c = useConsent(emp.id)
   const reports = useMemo(() => allEmp.filter(e => e.managerUserId && e.managerUserId === user?.uid), [allEmp, user?.uid])
@@ -81,6 +84,7 @@ function MeLinked({ emp, manager, user, allEmp }) {
       </div>
       <div className="app-main flex-1 overflow-auto p-4 sm:p-6 space-y-4">
         {tab === 'overview' && <Overview emp={emp} manager={manager} go={setTab} />}
+        {tab === 'profile' && <ProfileTab emp={emp} user={user} />}
         {tab === 'comp' && <Compensation emp={emp} />}
         {tab === 'leave' && <LeaveTab emp={emp} user={user} />}
         {tab === 'attendance' && <AttendanceTab emp={emp} />}
@@ -97,11 +101,20 @@ function Field({ k, v }) { return <div className="min-w-0"><p className="text-xs
 
 function Overview({ emp, manager, go }) {
   const [leaves, setLeaves] = useState([]); const [att, setAtt] = useState([]); const [slips, setSlips] = useState([])
+  const [myShift, setMyShift] = useState(null); const [shiftDef, setShiftDef] = useState(DEFAULT_SHIFT_DEFS)
   useEffect(() => {
     rowsFor('hr_leaves', emp.id).then(setLeaves).catch(() => {})
     rowsFor('hr_attendance', emp.id).then(setAtt).catch(() => {})
     rowsFor('hr_salary_slips', emp.id).then(setSlips).catch(() => {})
-  }, [emp.id])
+    const week = mondayOf()
+    rowsFor('hr_shift_schedules', emp.id).then(rows => {
+      const saved = rows.find(r => r.weekStart === week)
+      if (saved) { setMyShift(saved); return }
+      // No explicit schedule saved for this week yet — project it from the rotation, if one is set.
+      getDoc(doc(db, 'hr_shift_rotations', emp.id)).then(d => { if (d.exists()) setMyShift({ days: daysForRotation(d.data(), week) }) }).catch(() => {})
+    }).catch(() => {})
+    if (emp.locationId) getDoc(doc(db, 'hr_shift_definitions', emp.locationId)).then(d => { if (d.exists() && d.data().shifts) setShiftDef({ ...DEFAULT_SHIFT_DEFS, ...d.data().shifts }) }).catch(() => {})
+  }, [emp.id, emp.locationId])
   const schemes = useLeaveSchemes()
   const bal = leaveBalances(leaves, undefined, emp, schemes)
   const mk = monthKey()
@@ -117,6 +130,24 @@ function Overview({ emp, manager, go }) {
         <Field k="Work email" v={emp.email} /><Field k="Phone" v={emp.phone} />
       </div>
     </div>
+    {myShift && (
+      <div className={card}>
+        <h3 className="font-bold text-slate-800 mb-2">This week's shift</h3>
+        <div className="flex gap-2 flex-wrap">
+          {DAY_KEYS.map(([k, l]) => {
+            const c = myShift.days?.[k]
+            return (
+              <div key={k} className="text-center">
+                <p className="text-[10px] text-slate-400">{l}</p>
+                <span className={`inline-block mt-0.5 px-2 py-1 rounded-lg text-xs font-bold ${c === 'OFF' || !c ? 'bg-slate-100 text-slate-400' : 'bg-blue-100 text-blue-700'}`} title={c && c !== 'OFF' ? shiftTimeLabel(shiftDef[c]) : ''}>
+                  {c || '—'}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )}
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <button onClick={() => go('leave')} className={card + ' text-left hover:shadow-md'}>
         <p className="text-xs text-slate-400">Leave balance</p>
@@ -133,6 +164,160 @@ function Overview({ emp, manager, go }) {
         <p className="text-2xl font-bold text-slate-900 mt-1">{last ? inr(last.netSalary) : '—'}</p>
         <p className="text-xs text-slate-500 mt-1">{last ? (last.status === 'paid' ? 'Paid ' + fmtDate(last.paidOn) : 'Processing') : 'No payslip yet'}</p>
       </button>
+    </div>
+  </>)
+}
+
+// Mirrors the 8 sections of the HR → Employee KYC profile (EmployeeProfile.jsx). Everything here queues a
+// request HR must approve — nothing writes hr_employees directly. A few facts HR itself issues (offer/
+// employment/relieving letters, PF account/ESI numbers, verification ticks, job/policy settings) are shown
+// read-only: the employee can see them but can't self-declare something only HR can actually verify or set.
+const GENDERS = ['Male', 'Female', 'Other'], MARITAL = ['Single', 'Married', 'Divorced', 'Widowed']
+const RELATIONS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other']
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], ACCOUNT_TYPES = ['Savings', 'Current', 'Salary']
+
+const PROFILE_SECTIONS = [
+  { id: 'personal', label: '👤 Personal', fields: [
+    { k: 'phone', label: 'Phone', type: 'tel' },
+    { k: 'gender', label: 'Gender', type: 'select', opts: GENDERS },
+    { k: 'maritalStatus', label: 'Marital Status', type: 'select', opts: MARITAL },
+    { k: 'marriageDate', label: 'Marriage Date', type: 'date' },
+    { k: 'fatherName', label: "Father's Name" },
+    { k: 'nationality', label: 'Nationality' },
+    { k: 'personalEmail', label: 'Personal Email', type: 'email' },
+    { k: 'permanentAddress', label: 'Permanent Address', type: 'textarea', wide: true },
+    { k: 'permanentCity', label: 'Permanent City' }, { k: 'permanentState', label: 'Permanent State' }, { k: 'permanentPin', label: 'Permanent PIN' },
+    { k: 'presentAddress', label: 'Present Address', type: 'textarea', wide: true },
+    { k: 'presentCity', label: 'Present City' }, { k: 'presentState', label: 'Present State' }, { k: 'presentPin', label: 'Present PIN' },
+  ] },
+  { id: 'job', label: '💼 Job', fields: [
+    { k: 'referredBy', label: 'Referred By' }, { k: 'previousEmployer', label: 'Previous Employer' },
+    { k: 'totalExperienceYears', label: 'Total Experience (years)', type: 'number' },
+    { k: 'uan', label: 'UAN (12 digits)' }, { k: 'nameAsPerPan', label: 'Name as per PAN' }, { k: 'nameAsPerAadhaar', label: 'Name as per Aadhaar' },
+  ], readOnly: ['joinDate', 'confirmationDate', 'employmentType', 'organisation', 'probationMonths', 'noticePeriodDays'],
+    readOnlyLabels: { joinDate: 'Date of Joining', confirmationDate: 'Confirmation Date', employmentType: 'Employment Type', organisation: 'Employed by', probationMonths: 'Probation (months)', noticePeriodDays: 'Notice Period (days)' } },
+  { id: 'family', label: '👪 Family & Emergency', fields: [
+    { k: 'spouseName', label: 'Spouse Name' }, { k: 'childrenNote', label: 'Children' },
+    { k: 'emergencyName', label: 'Emergency Contact Name' }, { k: 'emergencyRelation', label: 'Relation', type: 'select', opts: RELATIONS }, { k: 'emergencyPhone', label: 'Emergency Phone' },
+  ] },
+  { id: 'identity', label: '🪪 Identity', fields: [
+    { k: 'dob', label: 'Date of Birth', type: 'date' }, { k: 'bloodGroup', label: 'Blood Group', type: 'select', opts: BLOOD_GROUPS },
+    { k: 'panNumber', label: 'PAN Number' }, { k: 'aadharNumber', label: 'Aadhar Number' },
+  ], readOnly: ['panVerified', 'aadharVerified'], readOnlyLabels: { panVerified: 'PAN Verified', aadharVerified: 'Aadhar Verified' }, readOnlyBool: true },
+  { id: 'insurance', label: '🏥 Insurance', fields: [
+    { k: 'insuranceProvider', label: 'Insurance Provider' }, { k: 'insurancePolicyNo', label: 'Policy Number' },
+    { k: 'insuranceSumInsured', label: 'Sum Insured (₹)', type: 'number' }, { k: 'insuranceExpiry', label: 'Policy Expiry', type: 'date' }, { k: 'insuranceNominee', label: 'Nominee Name' },
+  ] },
+  { id: 'education', label: '🎓 Education', fields: [
+    { k: 'highestQualification', label: 'Highest Qualification' }, { k: 'institution', label: 'Institution / University' }, { k: 'passingYear', label: 'Passing Year' },
+    { k: 'educationDocNote', label: 'Document Status / Notes', type: 'textarea', wide: true },
+  ] },
+  { id: 'employment', label: '📄 Employment Docs', fields: [],
+    readOnly: ['offerLetterDate', 'employmentLetterDate', 'employmentLetterIssuedBy', 'relievingLetterDate', 'pfAccountNo', 'esiNo'],
+    readOnlyLabels: { offerLetterDate: 'Offer Letter Date', employmentLetterDate: 'Employment Letter Date', employmentLetterIssuedBy: 'Employment Letter Issued By', relievingLetterDate: 'Relieving Letter Date', pfAccountNo: 'PF Account No.', esiNo: 'ESI No.' } },
+  { id: 'bank', label: '🏦 Bank Details', fields: [
+    { k: 'bankAccountType', label: 'Account Type', type: 'select', opts: ACCOUNT_TYPES }, { k: 'bankName', label: 'Bank Name' },
+    { k: 'bankAccountNo', label: 'Account Number' }, { k: 'bankIfsc', label: 'IFSC Code' }, { k: 'bankBranch', label: 'Branch' }, { k: 'upiId', label: 'UPI ID' },
+  ] },
+  { id: 'tax', label: '🧾 PF / Tax Declaration', fields: [
+    { k: 'pfMemberId', label: 'PF Member ID' },
+    { k: 'taxRegime', label: 'Tax Regime', type: 'select', opts: [['new', 'New regime (default)'], ['old', 'Old regime']] },
+    { k: 'taxDeductionsOld', label: 'Declared deductions (₹/yr, old regime)', type: 'number', showIf: (f) => f.taxRegime === 'old' },
+    { k: 'prevEmployerIncome', label: 'Earlier employer this FY — income (₹)', type: 'number' }, { k: 'prevEmployerTds', label: 'Earlier employer this FY — TDS (₹)', type: 'number' },
+  ] },
+]
+const ALL_FIELDS = PROFILE_SECTIONS.flatMap(s => s.fields)
+
+function ProfileTab({ emp, user }) {
+  const [section, setSection] = useState('personal')
+  const [form, setForm] = useState(() => Object.fromEntries(ALL_FIELDS.map(f => [f.k, emp[f.k] ?? ''])))
+  const [pending, setPending] = useState(undefined)   // undefined = loading, null = none, else the request doc
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
+
+  const load = useCallback(() => { getPendingRequest(emp.id).then(setPending).catch(() => setPending(null)) }, [emp.id])
+  useEffect(() => { load() }, [load])
+
+  const isPending = (k) => pending && pending.fields && Object.prototype.hasOwnProperty.call(pending.fields, k)
+  const changed = ALL_FIELDS.filter(f => !isPending(f.k) && (!f.showIf || f.showIf(form)) && String(form[f.k] ?? '') !== String(emp[f.k] ?? ''))
+
+  const submit = async (e) => {
+    e.preventDefault(); setSaving(true); setMsg(null)
+    try {
+      if (changed.length === 0) { setMsg({ ok: false, text: 'Nothing to submit.' }); return }
+      const vals = { ...form, panNumber: String(form.panNumber || '').trim().toUpperCase(), aadharNumber: String(form.aadharNumber || '').trim(), bankIfsc: String(form.bankIfsc || '').trim().toUpperCase(), uan: String(form.uan || '').trim() }
+      const bad = validateProfile(vals)
+      if (bad) throw new Error(bad)
+      const fields = Object.fromEntries(changed.map(f => [f.k, { label: f.label, old: emp[f.k] ?? '', new: vals[f.k] }]))
+      await submitChangeRequest({ employeeId: emp.id, employeeName: emp.name || '', fields, user })
+      setMsg({ ok: true, text: 'Submitted — waiting for HR to approve.' })
+      await load()
+    } catch (err) { setMsg({ ok: false, text: err.message }) }
+    finally { setSaving(false) }
+  }
+
+  const sec = PROFILE_SECTIONS.find(s => s.id === section)
+  return (<>
+    <div className={card}>
+      <h3 className="font-bold text-slate-800 mb-1">My profile</h3>
+      <p className="text-xs text-slate-500 mb-4">Submit updates across any section below — HR reviews every change before it takes effect. Name, designation, salary, PF/ESIC applicability and documents HR itself issues stay HR-only.</p>
+      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto mb-4">
+        {PROFILE_SECTIONS.map(s => (
+          <button key={s.id} type="button" onClick={() => setSection(s.id)}
+            className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${section === s.id ? 'bg-white text-blue-700 shadow' : 'text-slate-500 hover:text-slate-700'}`}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+      {pending === undefined ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <form onSubmit={submit} className="space-y-5">
+          {sec.readOnly?.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-100">
+              {sec.readOnly.map(k => (
+                <div key={k}>
+                  <label className="block text-xs text-slate-400 mb-1">{sec.readOnlyLabels[k]} <span className="italic">(set by HR)</span></label>
+                  <p className="text-sm text-slate-700">{sec.readOnlyBool ? (emp[k] ? '✓ Yes' : 'No') : (emp[k] || '—')}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {sec.fields.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {sec.fields.filter(f => !f.showIf || f.showIf(form)).map(f => (
+                <div key={f.k} className={f.wide ? 'sm:col-span-2' : ''}>
+                  <label className="block text-xs text-slate-500 mb-1">{f.label}</label>
+                  {isPending(f.k) ? (
+                    <div className="px-3 py-2 border border-amber-200 bg-amber-50 rounded-lg text-sm">
+                      <p className="text-slate-500">{pending.fields[f.k].old || '—'}</p>
+                      <p className="text-amber-700 font-medium">⏳ Processing: {pending.fields[f.k].new || '—'}</p>
+                    </div>
+                  ) : f.type === 'select' ? (
+                    <select value={form[f.k]} onChange={e => set(f.k, e.target.value)} className={inp}>
+                      <option value="">— select —</option>
+                      {f.opts.map(o => Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  ) : f.type === 'textarea' ? (
+                    <textarea rows={2} value={form[f.k]} onChange={e => set(f.k, e.target.value)} className={inp + ' resize-none'} />
+                  ) : (
+                    <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'} value={form[f.k]} onChange={e => set(f.k, e.target.value)} className={inp} />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-3 pt-2">
+            <button type="submit" disabled={changed.length === 0 || saving} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg disabled:opacity-50">{saving ? 'Submitting…' : `Submit for approval${changed.length ? ` (${changed.length} change${changed.length > 1 ? 's' : ''} across all sections)` : ''}`}</button>
+            {msg && <span className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600 font-medium'}`}>{msg.text}</span>}
+          </div>
+        </form>
+      )}
+    </div>
+    <div className={card}>
+      <h3 className="font-bold text-slate-800 mb-1">My documents</h3>
+      <p className="text-xs text-slate-500 mb-3">ID proof, address proof, certificates — pictures and PDFs are compressed automatically to keep them small.</p>
+      <AttachmentPanel entityType="employee_document" entityId={emp.id} company={emp.servesCompany || 'UIPL'}
+        label="Proof documents" hint="Aadhaar, PAN card, address proof, certificates, etc." editable />
     </div>
   </>)
 }
@@ -329,6 +514,16 @@ function ExpensesTab({ emp, user, reports }) {
       })
       await loadReportClaims()
     } catch (x) { setErr(x.message) }
+  }
+
+  // Expense claims are a UIPL-only process — employees working purely on Wayzim EOR don't submit here.
+  if (emp.servesCompany === 'Wayzim') {
+    return (
+      <div className={card}>
+        <h3 className="font-bold text-slate-800 mb-1">Expense claims</h3>
+        <p className="text-sm text-slate-500">Expense claims are handled through Wayzim for your role — this isn't available here.</p>
+      </div>
+    )
   }
 
   return (<>

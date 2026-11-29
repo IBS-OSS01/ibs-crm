@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext'
 import { notifyTaskAssigned } from '../../lib/emailNotifications'
 import { useUsers } from '../../lib/useUsers'
 import UserSelector from '../common/UserSelector'
+import ProjectPicker from '../ProjectPicker.jsx'
 
 const OPEN_STAGES   = ['lead', 'prebid', 'bid', 'closing']
 const ACTIVE_STATUSES = ['pending', 'accepted', 'in_progress']
@@ -175,11 +176,8 @@ export default function TaskQuickAdd({ onClose }) {
             {form.type === 'project' && (
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Active Project *</label>
-                <select value={form.projectId} onChange={e => set('projectId', e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <option value="">— Select project —</option>
-                  {projects.map(p => <option key={p.id} value={p.id}>{p.name || p.title}</option>)}
-                </select>
+                <ProjectPicker projects={projects} value={form.projectId} onChange={id => set('projectId', id)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
             )}
 

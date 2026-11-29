@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { collection, getDocs, doc, setDoc, updateDoc, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { isOffDate } from '../utils/shifts.js'
 
 // The manager's day view: who punched in / out, who was late or punched away from their location, and a one-click
 // "Full day / Half day / Absent / Paid leave / Week off" for each person. Admins see everyone; a manager sees the people who report to them.
@@ -22,6 +23,7 @@ export default function TeamAttendance() {
   const [date, setDate] = useState(todayStr())
   const [emps, setEmps] = useState([])
   const [recs, setRecs] = useState({})            // employeeId -> attendance doc { id, ...data }
+  const [rotations, setRotations] = useState({})  // employeeId -> shift rotation (its offDays win over the default)
   const [onlyReview, setOnlyReview] = useState(false)
   const [loading, setLoading] = useState(true)
   const [savingId, setSavingId] = useState('')
@@ -33,17 +35,22 @@ export default function TeamAttendance() {
     Promise.all([
       getDocs(collection(db, 'hr_employees')),
       getDocs(query(collection(db, 'hr_attendance'), where('date', '==', date))),
-    ]).then(([es, as]) => {
+      getDocs(collection(db, 'hr_shift_rotations')),
+    ]).then(([es, as, rs]) => {
       if (off) return
       const e = []; es.forEach(d => { if (d.data().active !== false) e.push({ id: d.id, ...d.data() }) })
       e.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
       const r = {}; as.forEach(d => { r[d.data().employeeId] = { id: d.id, ...d.data() } })
-      setEmps(e); setRecs(r)
+      const rot = {}; rs.forEach(d => { const x = d.data(); rot[x.employeeId] = x })
+      setEmps(e); setRecs(r); setRotations(rot)
     }).catch(x => setErr(x.message)).finally(() => !off && setLoading(false))
     return () => { off = true }
   }, [date])
 
   const mine = useMemo(() => emps.filter(e => isAdmin || e.managerUserId === user?.uid), [emps, isAdmin, user])
+  // What the day shows with no explicit record: the employee's default week off (their shift rotation's own
+  // off day(s) if they have one, else Sat+Sun for a 5-day work week, else just Sunday).
+  const effStatus = (e) => recs[e.id]?.status || (isOffDate(e.workWeek, rotations[e.id], date) ? 'week-off' : '')
   const rows = onlyReview ? mine.filter(e => recs[e.id]?.needsReview && !recs[e.id]?.reviewed) : mine
 
   const mark = async (e, status) => {
@@ -61,8 +68,8 @@ export default function TeamAttendance() {
     } catch (x) { setErr('Could not save: ' + x.message) } finally { setSavingId('') }
   }
 
-  const count = (s) => mine.filter(e => recs[e.id]?.status === s).length
-  const notIn = mine.filter(e => !recs[e.id]?.punchIn).length
+  const count = (s) => mine.filter(e => effStatus(e) === s).length
+  const notIn = mine.filter(e => !recs[e.id]?.punchIn && effStatus(e) !== 'week-off').length
   const pending = mine.filter(e => recs[e.id]?.needsReview && !recs[e.id]?.reviewed).length
 
   return (
@@ -120,7 +127,8 @@ export default function TeamAttendance() {
                       <div className="flex gap-1 flex-wrap">
                         {STATUSES.map(s => (
                           <button key={s.v} disabled={savingId === e.id} onClick={() => mark(e, s.v)}
-                            className={`px-2 py-1 rounded-md border text-xs font-medium transition disabled:opacity-50 ${r?.status === s.v ? s.cls + ' ring-2 ring-offset-1 ring-slate-400' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>
+                            title={!r?.status && effStatus(e) === s.v ? 'Default — not yet saved for this day' : ''}
+                            className={`px-2 py-1 rounded-md border text-xs font-medium transition disabled:opacity-50 ${effStatus(e) === s.v ? s.cls + (r?.status ? ' ring-2 ring-offset-1 ring-slate-400' : ' opacity-70') : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>
                             {s.label}
                           </button>
                         ))}

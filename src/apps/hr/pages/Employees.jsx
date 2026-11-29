@@ -14,7 +14,7 @@ const emptyForm = {
   name: '', designation: '', department: 'Sales', phone: '', email: '',
   address: '', emergencyContact: '', joinDate: '', salary: '', active: true,
   basicSalary: '', servesCompany: 'UIPL', pfApplicable: false, pfOnActual: false, uan: '', pfMemberId: '', esicApplicable: false, esicIpNumber: '',
-  gender: '', pan: '', ptApplicable: true, ptState: '', ptOverride: '', tdsApplicable: false, taxRegime: 'new', taxDeductionsOld: '', prevEmployerIncome: '', prevEmployerTds: '',
+  gender: '', pan: '', ptApplicable: true, ptState: '', ptOverride: '', tdsApplicable: true, taxRegime: 'new', taxDeductionsOld: '', prevEmployerIncome: '', prevEmployerTds: '',
   userId: '', locationId: '', managerUserId: '', shiftStart: '', workWeek: '6',
 }
 
@@ -76,12 +76,18 @@ export default function Employees() {
       userId: e.userId || '', locationId: e.locationId || '', managerUserId: e.managerUserId || '', shiftStart: e.shiftStart || '', workWeek: e.workWeek === '5' ? '5' : '6',
     })
     setShowForm(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })   // the form sits at the top of the page — without this, editing someone far down the list leaves it off-screen
   }
 
   const handleSave = async (ev) => {
     ev.preventDefault()
     setError('')
     if (!form.name.trim()) { setError('Employee name is required.'); return }
+    const email = form.email.trim().toLowerCase()
+    if (email) {
+      const dupe = employees.find(e => e.id !== editing && (e.email || '').trim().toLowerCase() === email)
+      if (dupe) { setError(`"${form.email.trim()}" is already used by ${dupe.name} — each employee needs their own unique email, or they'd be able to see each other's attendance, payslips and personal records.`); return }
+    }
     setSaving(true)
     try {
       if (form.uan && !/^\d{12}$/.test(form.uan.trim())) { setError('UAN must be 12 digits.'); setSaving(false); return }
@@ -132,7 +138,7 @@ export default function Employees() {
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Employees</h2>
           <p className="text-slate-500 text-sm">{employees.filter(e => e.active !== false).length} active · {employees.length} total</p>
         </div>
-        <button onClick={() => { setShowForm(!showForm); resetForm() }}
+        <button onClick={() => { setShowForm(!showForm); resetForm(); if (!showForm) window.scrollTo({ top: 0, behavior: 'smooth' }) }}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition">
           {showForm && !editing ? '✕ Cancel' : '+ Add Employee'}
         </button>
@@ -160,6 +166,24 @@ export default function Employees() {
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required />
             </div>
             <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
+              <input type="email" value={form.email} onChange={e => set('email', e.target.value)} autoComplete="off"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div className={editing ? '' : 'col-span-2'}>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Phone</label>
+              <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} autoComplete="off"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            {!editing && (
+              <p className="col-span-2 text-xs text-slate-500 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                That's all that's needed to create the record. Once they have an app login, ask the employee to fill in the rest themselves
+                (designation, address, bank details, documents, etc.) from <b>My Space → Profile</b> — every change they submit there waits
+                here for your approval before it takes effect. You can still fill in anything yourself below, or later via ✏️ Edit / 📋 Profile.
+              </p>
+            )}
+          {editing && (<>
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Designation</label>
               <input type="text" value={form.designation} onChange={e => set('designation', e.target.value)} autoComplete="off"
                 placeholder="e.g. Sales Rep, Driver"
@@ -171,16 +195,6 @@ export default function Employees() {
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                 {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Phone</label>
-              <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} autoComplete="off"
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
-              <input type="email" value={form.email} onChange={e => set('email', e.target.value)} autoComplete="off"
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Emergency Contact</label>
@@ -286,6 +300,7 @@ export default function Employees() {
               <input type="checkbox" checked={form.active} onChange={e => set('active', e.target.checked)} id="emp-active" />
               <label htmlFor="emp-active" className="text-sm text-slate-700">Active employee</label>
             </div>
+          </>)}
             <div className="col-span-2 flex gap-3">
               <button type="submit" disabled={saving}
                 className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition disabled:opacity-50">

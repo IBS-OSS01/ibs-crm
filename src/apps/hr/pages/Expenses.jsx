@@ -6,6 +6,7 @@ import { EXPENSE_CATEGORIES as CATEGORIES } from '../utils/expenseCategories.js'
 import { payrollMonthFor } from '../utils/expenseCutoff.js'
 import { addExpenseToSalary } from '../utils/expenseReimbursement.js'
 import AttachmentPanel from '../../finance/components/AttachmentPanel.jsx'
+import ProjectPicker from '../../../components/ProjectPicker.jsx'
 
 // Claims from My Space go pending_manager -> pending_hr -> approved -> reimbursed (or rejected at either stage).
 // A claim booked here directly (no employee self-service, no manager in the loop) starts at pending_hr.
@@ -45,9 +46,7 @@ const emptyForm = {
 
 export default function Expenses() {
   const { user, userProfile } = useAuth()
-  const isAdmin = userProfile?.role === 'admin'
   const canManage = HR_STAFF.includes(userProfile?.role)
-  const userCompanies = userProfile?.companies || ['UIPL']
 
   const [projects, setProjects] = useState([])
   const [expenses, setExpenses] = useState([])
@@ -89,13 +88,8 @@ export default function Expenses() {
         const data = d.data()
         if (!data.isGeneral) projData.push({ id: d.id, ...data })
       })
-      // Company-filtered non-general projects
-      const visible = projData.filter(p =>
-        p.isGeneral ||
-        isAdmin ||
-        !p.company ||
-        userCompanies.includes(p.company)
-      )
+      // Expense claims are a UIPL-only process — only UIPL projects (plus the General Expense entry) can be picked
+      const visible = projData.filter(p => p.isGeneral || p.company === 'UIPL')
       visible.sort((a, b) => {
         if (a.isGeneral) return 1
         if (b.isGeneral) return -1
@@ -105,7 +99,8 @@ export default function Expenses() {
       expSnap.forEach(d => expData.push({ id: d.id, ...d.data() }))
       expData.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
       const empData = []
-      empSnap.forEach(d => { const x = d.data(); if (x.active !== false) empData.push({ id: d.id, ...x }) })
+      // Expense claims are a UIPL-only process — employees working purely on Wayzim EOR aren't offered here
+      empSnap.forEach(d => { const x = d.data(); if (x.active !== false && x.servesCompany !== 'Wayzim') empData.push({ id: d.id, ...x }) })
       empData.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
       setProjects(visible)
       setExpenses(expData)
@@ -217,14 +212,8 @@ export default function Expenses() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
-              <select value={form.projectId} onChange={e => handleProjectChange(e.target.value)}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                {projects.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.isGeneral ? '— General Expense (no project) —' : `[${p.projectNumber}] ${p.dealTitle}`}
-                  </option>
-                ))}
-              </select>
+              <ProjectPicker projects={projects} value={form.projectId} onChange={handleProjectChange}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Category</label>

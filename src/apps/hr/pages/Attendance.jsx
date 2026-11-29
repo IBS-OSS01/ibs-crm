@@ -1,8 +1,9 @@
 import { isUipl } from '../utils/org.js'
 import React, { useState, useEffect } from 'react'
-import { collection, getDocs, writeBatch, doc, query, where } from '../../../lib/cachedFirestore'
+import { collection, getDocs, getDoc, writeBatch, doc, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import { isOffDate } from '../utils/shifts.js'
 
 const STATUS_CYCLE = ['present', 'absent', 'half-day', 'paid-leave', 'week-off']
 const STATUS_META = {
@@ -26,6 +27,7 @@ export default function Attendance() {
   const [year, setYear] = useState(today.getFullYear())
   const [month, setMonth] = useState(today.getMonth())
   const [records, setRecords] = useState({}) // { 'YYYY-MM-DD': status }
+  const [rotation, setRotation] = useState(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -34,7 +36,7 @@ export default function Attendance() {
   useEffect(() => {
     getDocs(collection(db, 'hr_employees')).then(snap => {
       const data = []
-      snap.forEach(d => { if (isUipl(d.data())) data.push({ id: d.id, name: d.data().name || d.id, active: d.data().active !== false }) })
+      snap.forEach(d => { const x = d.data(); if (isUipl(x)) data.push({ id: d.id, name: x.name || d.id, active: x.active !== false, workWeek: x.workWeek }) })
       data.sort((a, b) => a.name.localeCompare(b.name))
       const activeEmps = data.filter(e => e.active)
       setEmployees(activeEmps)
@@ -56,14 +58,21 @@ export default function Attendance() {
       setRecords(map)
     }).catch(console.error)
     .finally(() => setLoading(false))
+    getDoc(doc(db, 'hr_shift_rotations', selectedEmp)).then(d => setRotation(d.exists() ? d.data() : null)).catch(() => setRotation(null))
   }, [selectedEmp, year, month])
 
   const days = daysInMonth(year, month)
   const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`
+  const emp = employees.find(e => e.id === selectedEmp)
+
+  // What shows for a day with no explicit record: its default week off (the employee's own shift rotation if
+  // they have one, else Sat+Sun for a 5-day work week, else just Sunday), otherwise blank (a working day).
+  const defaultStatus = (dateStr) => isOffDate(emp?.workWeek, rotation, dateStr) ? 'week-off' : ''
+  const effectiveStatus = (dateStr) => records[dateStr]?.status || defaultStatus(dateStr)
 
   const toggle = (day) => {
     const dateStr = `${monthStr}-${String(day).padStart(2, '0')}`
-    const curr = records[dateStr]?.status || ''
+    const curr = effectiveStatus(dateStr)
     const idx = STATUS_CYCLE.indexOf(curr)
     const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length]
     setRecords(prev => ({ ...prev, [dateStr]: { ...(prev[dateStr] || {}), status: next } }))
@@ -88,9 +97,12 @@ export default function Attendance() {
     finally { setSaving(false) }
   }
 
-  // Summary counts
+  // Summary counts — over every day of the month, using the effective status (explicit, else default week off)
   const summary = { present: 0, absent: 0, 'half-day': 0, 'paid-leave': 0, 'week-off': 0 }
-  Object.values(records).forEach(r => { if (r.status && summary[r.status] !== undefined) summary[r.status]++ })
+  for (let d = 1; d <= days; d++) {
+    const s = effectiveStatus(`${monthStr}-${String(d).padStart(2, '0')}`)
+    if (s && summary[s] !== undefined) summary[s]++
+  }
 
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
   const years = [today.getFullYear(), today.getFullYear() - 1, today.getFullYear() - 2]
@@ -126,7 +138,7 @@ export default function Attendance() {
         {Object.entries(STATUS_META).filter(([k]) => k !== '').map(([k, v]) => (
           <span key={k} className={`px-2 py-1 rounded-lg font-medium ${v.bg}`}>{v.label} = {v.full}</span>
         ))}
-        <span className="text-slate-400">Click a day to cycle status — every day is editable, including Sundays, since site staff may work a Sunday and take a different day off instead.</span>
+        <span className="text-slate-400">Week Off is shown by default — Sat+Sun for a 5-day employee, Sunday for a 6-day one, or their own shift rotation's off day(s) if they're on one. Click any day to override it, including Sundays, since site staff may work a Sunday and take a different day off instead.</span>
       </div>
 
       {loading ? <div className="text-slate-400 text-sm">Loading attendance...</div> : (
@@ -143,7 +155,7 @@ export default function Attendance() {
               ))}
               {Array.from({ length: days }, (_, i) => i + 1).map(day => {
                 const dateStr = `${monthStr}-${String(day).padStart(2, '0')}`
-                const status = records[dateStr]?.status || ''
+                const status = effectiveStatus(dateStr)
                 const meta = STATUS_META[status] || STATUS_META['']
                 const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === day
                 return (

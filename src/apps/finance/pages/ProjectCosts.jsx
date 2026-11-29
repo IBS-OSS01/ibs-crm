@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import ProjectPicker from '../../../components/ProjectPicker.jsx'
 
 const CATEGORIES = ['Material', 'Labour', 'Subcontract', 'Logistics', 'Installation', 'Other']
 const COST_STATUS = ['Budgeted', 'Committed', 'Actual']
@@ -129,22 +130,16 @@ export default function ProjectCosts() {
       {/* Project selector */}
       <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 p-4">
         <label className="block text-sm font-medium text-slate-700 mb-2">Select Project</label>
-        <select
+        <ProjectPicker
+          projects={projects}
           value={selectedProject?.id || ''}
-          onChange={e => {
-            const p = projects.find(x => x.id === e.target.value)
+          onChange={id => {
+            const p = projects.find(x => x.id === id)
             setSelectedProject(p || null)
             setShowForm(false); resetForm()
           }}
           className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="">-- Select a project --</option>
-          {projects.map(p => (
-            <option key={p.id} value={p.id}>
-              [{p.projectNumber}] {p.dealTitle}{p.customerName ? ` · ${p.customerName}` : ''}
-            </option>
-          ))}
-        </select>
+        />
         {projects.length === 0 && (
           <p className="text-xs text-slate-400 mt-2">Projects appear here when a CRM opportunity is marked Won.</p>
         )}
