@@ -242,6 +242,16 @@ export function deriveVoucherLines(v, accounts) {
     lines.push(line(accounts, '2500', 0, r2(num(p.tdsEmployee)), { description: 'TDS on salary payable' }))
   }
 
+  // A standalone expense, booked against a liability or bank account rather than through a bill (purchase voucher) —
+  // e.g. an HR expense-claim reimbursement riding on salary: Dr the expense account, Cr Salary Payable (2150), to be
+  // settled later when that salary is actually paid.
+  else if (t === 'expense') {
+    const amount = r2(num(v.amount))
+    const settleCode = v.settleAccountCode || '1100'
+    lines.push(line(accounts, v.expenseAccountCode || '5900', amount, 0, { description: v.narration || '', ...(v.costCentreId ? { costCentreId: v.costCentreId } : {}) }))
+    lines.push(line(accounts, settleCode, 0, amount, isCashBank(settleCode) && v.bankAccountId ? { bankAccountId: v.bankAccountId } : {}))
+  }
+
   else if (t === 'contra') {
     const amt = r2(num(v.amount))
     const to = v.toAccountCode || '1100', from = v.fromAccountCode || '1110'

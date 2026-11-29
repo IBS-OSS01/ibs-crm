@@ -5,7 +5,8 @@ import { useAuth } from '../../../context/AuthContext'
 import { EXPENSE_CATEGORIES as CATEGORIES } from '../utils/expenseCategories.js'
 import { payrollMonthFor } from '../utils/expenseCutoff.js'
 import { addExpenseToSalary } from '../utils/expenseReimbursement.js'
-import AttachmentPanel from '../../finance/components/AttachmentPanel.jsx'
+import AttachmentPanel, { useAttachmentDraft } from '../../finance/components/AttachmentPanel.jsx'
+import { uploadAttachments } from '../../finance/utils/attachments.js'
 import ProjectPicker from '../../../components/ProjectPicker.jsx'
 
 // Claims from My Space go pending_manager -> pending_hr -> approved -> reimbursed (or rejected at either stage).
@@ -61,6 +62,7 @@ export default function Expenses() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [myOnly, setMyOnly] = useState(!canManage)
   const [openRow, setOpenRow] = useState('')
+  const draft = useAttachmentDraft()
 
   useEffect(() => { seedGeneralExpense().then(load) }, [])
 
@@ -99,8 +101,8 @@ export default function Expenses() {
       expSnap.forEach(d => expData.push({ id: d.id, ...d.data() }))
       expData.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
       const empData = []
-      // Expense claims are a UIPL-only process — employees working purely on Wayzim EOR aren't offered here
-      empSnap.forEach(d => { const x = d.data(); if (x.active !== false && x.servesCompany !== 'Wayzim') empData.push({ id: d.id, ...x }) })
+      // Wayzim-EOR staff can still claim here — only for costs UIPL itself bears (not ones already invoiced to / paid by Wayzim)
+      empSnap.forEach(d => { const x = d.data(); if (x.active !== false) empData.push({ id: d.id, ...x }) })
       empData.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
       setProjects(visible)
       setExpenses(expData)
@@ -119,7 +121,7 @@ export default function Expenses() {
     }))
   }
 
-  const resetForm = () => { setForm(emptyForm); setError('') }
+  const resetForm = () => { setForm(emptyForm); setError(''); draft.reset() }
 
   const handleSave = async (e) => {
     e.preventDefault(); setError('')
@@ -141,6 +143,7 @@ export default function Expenses() {
         createdAt: new Date().toISOString(),
       }
       const ref = await addDoc(collection(db, 'hr_expenses'), payload)
+      if (draft.pending.length) await uploadAttachments(draft.pending, { entityType: 'hr_expense', entityId: ref.id, company: 'UIPL', user, profile: userProfile })
       setExpenses(prev => [{ id: ref.id, ...payload }, ...prev])
       setShowForm(false); resetForm()
     } catch (err) { setError('Error: ' + err.message) }
@@ -159,9 +162,10 @@ export default function Expenses() {
     setError(''); setSuccess('')
     setPostingId(exp.id)
     try {
-      const { update } = await addExpenseToSalary(exp, user)
+      const { update, rolledOver, targetMonth } = await addExpenseToSalary(exp, user, userProfile)
       setExpenses(prev => prev.map(e => e.id === exp.id ? { ...e, ...update } : e))
-      setSuccess(`Added Rs.${Number(exp.amount).toLocaleString('en-IN')} to ${exp.employeeName || 'the employee'}'s ${exp.payrollMonth} salary.`)
+      setSuccess(`Added Rs.${Number(exp.amount).toLocaleString('en-IN')} to ${exp.employeeName || 'the employee'}'s ${targetMonth} salary.` +
+        (rolledOver ? ` (${exp.payrollMonth}'s salary was already paid, so it rolled forward to ${targetMonth}.)` : ''))
     } catch (err) { setError(err.message) }
     finally { setPostingId('') }
   }
@@ -243,6 +247,9 @@ export default function Expenses() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
               <input type="text" value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} autoComplete="off"
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div className="col-span-2">
+              <AttachmentPanel entityType="hr_expense" entityId="" editable draft={draft} label="Receipt" hint="Attach a photo or PDF of the bill — it's shrunk automatically to keep it small." />
             </div>
             <div className="col-span-2 flex gap-3">
               <button type="submit" disabled={saving}
@@ -339,7 +346,7 @@ export default function Expenses() {
                 <tr>
                   <td colSpan={canManage ? 8 : 7} className="px-4 pb-4 bg-slate-50/60">
                     {e.managerActionAt && <p className="text-xs text-slate-500 mb-2">Manager ({e.managerActionByName || '—'}): <b>{e.managerDecision}</b> on {new Date(e.managerActionAt).toLocaleDateString('en-IN')}{e.managerComment ? ` — "${e.managerComment}"` : ''}</p>}
-                    {e.reimbursedInSlipId && <p className="text-xs text-green-700 mb-2">Posted to the {e.payrollMonth} salary slip on {new Date(e.reimbursedAt).toLocaleDateString('en-IN')}.</p>}
+                    {e.reimbursedInSlipId && <p className="text-xs text-green-700 mb-2">Posted to the {e.reimbursedInMonth || e.payrollMonth} salary slip on {new Date(e.reimbursedAt).toLocaleDateString('en-IN')}{e.reimbursedInMonth ? ` (rolled forward — ${e.payrollMonth}'s salary was already paid)` : ''}{e.reimbursedVoucherNumber ? ` · booked as ${e.reimbursedVoucherNumber}` : ''}.</p>}
                     <AttachmentPanel entityType="hr_expense" entityId={e.id} editable={false} label="Attachments" hint="No attachment." />
                   </td>
                 </tr>

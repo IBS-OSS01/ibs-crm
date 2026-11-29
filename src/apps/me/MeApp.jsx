@@ -516,16 +516,6 @@ function ExpensesTab({ emp, user, reports }) {
     } catch (x) { setErr(x.message) }
   }
 
-  // Expense claims are a UIPL-only process — employees working purely on Wayzim EOR don't submit here.
-  if (emp.servesCompany === 'Wayzim') {
-    return (
-      <div className={card}>
-        <h3 className="font-bold text-slate-800 mb-1">Expense claims</h3>
-        <p className="text-sm text-slate-500">Expense claims are handled through Wayzim for your role — this isn't available here.</p>
-      </div>
-    )
-  }
-
   return (<>
     {reports.length > 0 && reportClaims.length > 0 && (
       <div className={card}>
@@ -551,6 +541,11 @@ function ExpensesTab({ emp, user, reports }) {
     <div className={card}>
       <h3 className="font-bold text-slate-800">Submit an expense</h3>
       <p className="text-xs text-slate-400 mb-3">Booked to your project: <b>{centreName || '—'}</b></p>
+      {emp.servesCompany && emp.servesCompany !== 'UIPL' && (
+        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+          Only claim here if UIPL itself is bearing the cost. If this was already invoiced to, or paid directly by, Wayzim as part of the EOR service, don't claim it again here.
+        </p>
+      )}
       {err && <div className="p-2 bg-red-50 border border-red-200 rounded text-red-600 text-sm mb-3">{err}</div>}
       <form onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

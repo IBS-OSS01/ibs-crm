@@ -89,10 +89,11 @@ export default function Salary() {
     if (!claims.length || !canManage) return
     setReimbBusy(slip.employeeId); setError(''); setSuccess('')
     try {
-      let total = 0
-      for (const exp of claims) { await addExpenseToSalary(exp, user); total += Number(exp.amount) || 0 }
+      let total = 0, rolled = 0
+      for (const exp of claims) { const r = await addExpenseToSalary(exp, user, userProfile); total += Number(exp.amount) || 0; if (r.rolledOver) rolled++ }
       await loadSlips()
-      setSuccess(`Added ₹${total.toLocaleString('en-IN')} reimbursement(s) to ${slip.employeeName}'s ${MONTHS[selMonth]} ${selYear} salary.`)
+      setSuccess(`Added ₹${total.toLocaleString('en-IN')} reimbursement(s) to ${slip.employeeName}'s salary.` +
+        (rolled ? ` ${rolled} of them rolled forward to next month — ${monthKey}'s salary was already paid.` : ` (${MONTHS[selMonth]} ${selYear})`))
     } catch (err) { setError('Error: ' + err.message) }
     finally { setReimbBusy('') }
   }
