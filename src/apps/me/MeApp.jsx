@@ -13,6 +13,7 @@ import AttachmentPanel, { useAttachmentDraft } from '../finance/components/Attac
 import { uploadAttachments } from '../finance/utils/attachments.js'
 import { getPendingRequest, submitChangeRequest } from '../hr/utils/profileChangeRequests.js'
 import { validateProfile } from '../hr/pages/EmployeeProfile.jsx'
+import ProjectPicker from '../../components/ProjectPicker.jsx'
 
 // My Space - the employee's own view: profile, compensation, leave, attendance, expenses, payslips, performance.
 // Thin first version; reads the same hr_* collections HR uses (rows filtered to this employee).
@@ -453,9 +454,9 @@ function AttendanceTab({ emp }) {
 
 function ExpensesTab({ emp, user, reports }) {
   const [claims, setClaims] = useState([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
-  const [centreName, setCentreName] = useState('')
+  const [centres, setCentres] = useState([])
   const today = new Date().toISOString().slice(0, 10)
-  const [f, setF] = useState({ date: today, category: EXPENSE_CATEGORIES[0], amount: '', description: '', billRef: '' })
+  const [f, setF] = useState({ date: today, category: EXPENSE_CATEGORIES[0], amount: '', description: '', billRef: '', costCentreId: '' })
   const draft = useAttachmentDraft()
   const [openId, setOpenId] = useState('')
   const [reportClaims, setReportClaims] = useState([])
@@ -463,14 +464,16 @@ function ExpensesTab({ emp, user, reports }) {
 
   const load = useCallback(() => rowsFor('hr_expenses', emp.id).then(r => setClaims(r.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))))).catch(e => setErr(e.message)), [emp.id])
   useEffect(() => { load() }, [load])
+  // Expense claims are a UIPL-cost thing — the Wayzim EOR pass-through centre is never offered here, even for
+  // an employee whose own project is that centre (their salary rides there, but a bill they claim here doesn't).
   useEffect(() => {
     getDocs(collection(db, 'finance_cost_centres')).then(snap => {
-      const id = emp.projectCostCentreId
-      if (!id || id === 'acc_general-admin') { setCentreName('General & administration (no project)'); return }
-      let found = ''
-      snap.forEach(d => { if (d.id === id) found = d.data().name || id })
-      setCentreName(found || id)
-    }).catch(() => setCentreName(emp.projectCostCentreId || ''))
+      const list = []; snap.forEach(d => { const x = { id: d.id, ...d.data() }; if (x.active !== false && !x.eor) list.push(x) })
+      list.sort((a, b) => (a.code || '').localeCompare(b.code || ''))
+      setCentres(list)
+      const own = list.find(c => c.id === emp.projectCostCentreId)
+      setF(p => ({ ...p, costCentreId: p.costCentreId || own?.id || 'acc_general-admin' }))
+    }).catch(() => {})
   }, [emp.projectCostCentreId])
   const loadReportClaims = useCallback(async () => {
     if (!reports.length) { setReportClaims([]); return }
@@ -488,7 +491,7 @@ function ExpensesTab({ emp, user, reports }) {
     if (!f.amount || Number(f.amount) <= 0) { setErr('Enter a valid amount.'); return }
     setBusy(true)
     try {
-      const costCentreId = emp.projectCostCentreId || 'acc_general-admin'
+      const costCentreId = f.costCentreId || 'acc_general-admin'
       const status = emp.managerUserId ? 'pending_manager' : 'pending_hr'
       const payload = {
         employeeId: emp.id, employeeName: emp.name, managerUserId: emp.managerUserId || '', costCentreId,
@@ -540,7 +543,6 @@ function ExpensesTab({ emp, user, reports }) {
     )}
     <div className={card}>
       <h3 className="font-bold text-slate-800">Submit an expense</h3>
-      <p className="text-xs text-slate-400 mb-3">Booked to your project: <b>{centreName || '—'}</b></p>
       {emp.servesCompany && emp.servesCompany !== 'UIPL' && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
           Only claim here if UIPL itself is bearing the cost. If this was already invoiced to, or paid directly by, Wayzim as part of the EOR service, don't claim it again here.
@@ -548,6 +550,12 @@ function ExpensesTab({ emp, user, reports }) {
       )}
       {err && <div className="p-2 bg-red-50 border border-red-200 rounded text-red-600 text-sm mb-3">{err}</div>}
       <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className="text-xs text-slate-500">Project</label>
+          <ProjectPicker className={inp}
+            projects={centres.map(c => ({ id: c.id, projectNumber: c.code, dealTitle: c.name }))}
+            value={f.costCentreId} onChange={v => setF(p => ({ ...p, costCentreId: v }))} />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div><label className="text-xs text-slate-500">Date</label><input type="date" className={inp} max={today} value={f.date} onChange={e => setF(p => ({ ...p, date: e.target.value }))} required /></div>
           <div><label className="text-xs text-slate-500">Category</label><select className={inp} value={f.category} onChange={e => setF(p => ({ ...p, category: e.target.value }))}>{EXPENSE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
