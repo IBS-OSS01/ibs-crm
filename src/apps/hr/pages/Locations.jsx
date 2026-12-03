@@ -6,7 +6,7 @@ import { getPosition } from '../../../components/attendance/PunchBar.jsx'
 
 // Work locations (office, factory, site) that attendance punches are checked against. Each employee is assigned one on the Employees page.
 const MAX_RADIUS = 100     // the server never accepts a punch from further than this
-const empty = { name: '', lat: '', lng: '', radiusM: MAX_RADIUS, shiftStart: '', graceMin: 15, halfDayMin: 240, outsideRule: 'block' }
+const empty = { name: '', lat: '', lng: '', radiusM: MAX_RADIUS, shiftStart: '', graceMin: 15, halfDayMin: 240, outsideRule: 'block', noGeofence: false }
 
 // Pull a latitude/longitude out of whatever was pasted: plain "17.58, 78.47", a full Google Maps link (the pin's own
 // !3d..!4d.. if the link has one, else the q=/query= pin, else the @lat,lng map centre), or a shortened maps.app.goo.gl /
@@ -74,7 +74,7 @@ export default function Locations() {
     const data = {
       name: form.name.trim(), lat, lng, radiusM: Math.min(MAX_RADIUS, Math.max(10, Number(form.radiusM) || MAX_RADIUS)),
       shiftStart: form.shiftStart || '', graceMin: Math.max(0, Number(form.graceMin) || 0), halfDayMin: Math.max(0, Number(form.halfDayMin) || 240),
-      outsideRule: form.outsideRule === 'flag' ? 'flag' : 'block', updatedAt: new Date().toISOString(),
+      outsideRule: form.outsideRule === 'flag' ? 'flag' : 'block', noGeofence: !!form.noGeofence, updatedAt: new Date().toISOString(),
     }
     setBusy(true)
     try {
@@ -111,8 +111,12 @@ export default function Locations() {
             <input value={pasted} onChange={e => setPasted(e.target.value)} placeholder="Paste a Google Maps link (Share → Copy link) or just the coordinates" className={`${inp} flex-1`} />
             <button type="button" disabled={pasting || !pasted.trim()} onClick={useLink} className="px-3 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-lg disabled:opacity-50 whitespace-nowrap">{pasting ? 'Reading…' : 'Fill in'}</button>
           </div>
-          <div className="col-span-2"><label className="block text-sm font-medium text-slate-700 mb-1">Allowed distance (metres, 100 at most)</label><input type="number" min="10" max={MAX_RADIUS} className={inp} value={form.radiusM} onChange={e => set('radiusM', e.target.value)} />
+          <div className="col-span-2"><label className="block text-sm font-medium text-slate-700 mb-1">Allowed distance (metres, 100 at most)</label><input type="number" min="10" max={MAX_RADIUS} className={inp} value={form.radiusM} onChange={e => set('radiusM', e.target.value)} disabled={form.noGeofence} />
             <p className="text-xs text-slate-400 mt-1">Nobody can punch in or out from further away than this — the punch is refused.</p></div>
+          <div className="col-span-2"><label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={!!form.noGeofence} onChange={e => set('noGeofence', e.target.checked)} /> No location restriction (field / office staff who aren't expected to stay on one site)
+          </label>
+            <p className="text-xs text-slate-400 mt-1">Punches are never blocked by distance or weak GPS for anyone assigned here — wherever they are is still recorded and shown to HR.</p></div>
           <div><label className="block text-sm font-medium text-slate-700 mb-1">Shift starts at (optional)</label><input type="time" className={inp} value={form.shiftStart} onChange={e => set('shiftStart', e.target.value)} />
             <p className="text-xs text-slate-400 mt-1">Leave blank for flexible hours — no "late" will ever be marked.</p></div>
           <div><label className="block text-sm font-medium text-slate-700 mb-1">Grace period (minutes)</label><input type="number" min="0" className={inp} value={form.graceMin} onChange={e => set('graceMin', e.target.value)} disabled={!form.shiftStart} /></div>
@@ -129,7 +133,7 @@ export default function Locations() {
               {list.map(l => (
                 <tr key={l.id}>
                   <td className="px-4 py-2"><div className="font-medium text-slate-800">{l.name}</div><div className="text-xs text-slate-400">{Number(l.lat).toFixed(5)}, {Number(l.lng).toFixed(5)}</div></td>
-                  <td className="px-4 py-2">{Math.min(MAX_RADIUS, l.radiusM || MAX_RADIUS)} m</td>
+                  <td className="px-4 py-2">{l.noGeofence ? <span className="text-blue-600 font-medium">No restriction</span> : `${Math.min(MAX_RADIUS, l.radiusM || MAX_RADIUS)} m`}</td>
                   <td className="px-4 py-2">{l.shiftStart ? <>{l.shiftStart} <span className="text-xs text-slate-400">(+{l.graceMin ?? 15} min)</span></> : <span className="text-slate-400">Flexible</span>}</td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">{isAdmin && <><button onClick={() => edit(l)} className="text-blue-600 text-xs font-medium mr-3">Edit</button><button onClick={() => remove(l)} className="text-red-600 text-xs font-medium">Delete</button></>}</td>
                 </tr>

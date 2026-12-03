@@ -31,12 +31,13 @@ import SalaryRevision from './pages/SalaryRevision.jsx'
 import Advances from './pages/Advances.jsx'
 import Statutory from './pages/Statutory.jsx'
 import HRExpenses from './pages/Expenses.jsx'
+import Overtime from './pages/Overtime.jsx'
 import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
 import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 
 const HR_STAFF = ['admin', 'hr_manager', 'general_manager']
 const MANAGER_ROLES = ['admin','sales_manager','sales_director','project_manager','service_manager','solution_manager']
-const SHIFT_MANAGER_ROLES = ['admin', 'service_manager', 'project_manager']
+const SHIFT_MANAGER_ROLES = ['admin', 'service_manager', 'project_manager', 'hr_manager', 'general_manager']
 
 export default function HRApp() {
   const location = useLocation()
@@ -56,7 +57,7 @@ export default function HRApp() {
     { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits'), t('Leave Schemes', '/hr/leave-schemes')] : [])] },
     { label: '💵 Payroll', items: [
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
-      t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses')] },
+      t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses'), t('Overtime', '/hr/overtime')] },
     { label: '📜 Statutory', items: [t('PF / ESIC', '/hr/statutory'), t('Income Tax Slabs', '/hr/tax-slabs')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
     ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), t('Retention', '/hr/retention'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
@@ -117,6 +118,7 @@ export default function HRApp() {
           <Route path="/statutory"        element={<Statutory />} />
           <Route path="/advances"         element={<Advances />} />
           <Route path="/expenses"         element={<HRExpenses />} />
+          <Route path="/overtime"         element={<Overtime />} />
           <Route path="/my-tasks"         element={<ModuleMyTasks />} />
           <Route path="/task-tracker"     element={<ModuleTaskTracker />} />
         </Routes>

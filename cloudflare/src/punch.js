@@ -24,6 +24,27 @@ const hhmm = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); ret
 const fmt = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 const parse = (s) => { try { return JSON.parse(s) } catch { return null } }
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null && v !== undefined ? Number(v) : d)
+
+// ── Shift codes (G general/flexible, A morning, B afternoon, C night) ──────────────────────────────────────────
+// Mirrors src/apps/hr/utils/shifts.js on the frontend (duplicated here since the Worker bundles separately).
+const SHIFT_CODES = ['G', 'A', 'B', 'C']
+const DEFAULT_SHIFT_DEFS = {
+  G: { label: 'General', start: '', end: '', flexible: true },
+  A: { label: 'Morning', start: '06:00', end: '14:00' },
+  B: { label: 'Afternoon', start: '14:00', end: '22:00' },
+  C: { label: 'Night', start: '22:00', end: '06:00' },
+}
+// A full shift is 9 hours worked; less than that is flagged incomplete for HR to see.
+const FULL_SHIFT_MIN = 9 * 60
+
+// The employee's shift options at their location: custom timings if the site manager set them, else the defaults.
+// There is no saved weekly roster any more — the employee just picks a shift each time they punch in.
+async function loadShiftContext(env, emp, loc) {
+  const defRow = loc ? await env.DB.prepare("SELECT data FROM docs WHERE col = 'hr_shift_definitions' AND id = ?").bind(loc.id).first() : null
+  const customShifts = defRow ? (parse(defRow.data)?.shifts || {}) : {}
+  const shifts = Object.fromEntries(SHIFT_CODES.map(c => [c, { ...DEFAULT_SHIFT_DEFS[c], ...(customShifts[c] || {}) }]))
+  return { shifts }
+}
 // Punching is allowed only within 100 m of the assigned location; a location can ask for less, never more.
 export const MAX_RADIUS_M = 100
 const radiusOf = (loc) => Math.min(MAX_RADIUS_M, Math.max(10, num(loc?.radiusM, MAX_RADIUS_M)))
@@ -68,30 +89,42 @@ export async function punch(body, ctx, env, HttpError) {
   const nowMs = Date.now()
   const offset = num(loc?.tzOffsetMin, num(env.TZ_OFFSET_MIN, 330))
   const clock = localClock(nowMs, offset)
-  const shiftStart = hhmm(emp.shiftStart) ?? hhmm(loc?.shiftStart)
   const grace = num(loc?.graceMin, 15)
+  const { shifts: shiftOptions } = await loadShiftContext(env, emp, loc)
 
   // today's record (made by a punch, or by hand earlier)
   const todayRow = (await env.DB.prepare("SELECT id, v, data FROM docs WHERE col = 'hr_attendance' AND json_extract(data,'$.employeeId') = ? AND json_extract(data,'$.date') = ? ORDER BY id LIMIT 1").bind(emp.id, clock.date).first())
   const today = todayRow ? { id: todayRow.id, v: todayRow.v, ...parse(todayRow.data) } : null
 
-  const pub = (d) => d && ({ id: d.id, date: d.date, status: d.status, punchIn: d.punchIn || null, punchOut: d.punchOut || null, late: !!d.late, lateByMin: d.lateByMin || 0, workedMin: d.workedMin || 0, overtimeMin: d.overtimeMin || 0, needsReview: !!d.needsReview })
+  // The shift this punch-in uses: whatever the employee picks (or today's, if already punched in),
+  // falling back to the old single per-employee/location shift start for anyone not on the newer shift system.
+  const chosenCode = (body.shiftCode && SHIFT_CODES.includes(body.shiftCode)) ? body.shiftCode : (today?.shiftCode || '')
+  const chosenShift = chosenCode ? shiftOptions[chosenCode] : null
+  const legacyShiftStart = hhmm(emp.shiftStart) ?? hhmm(loc?.shiftStart)
+  const shiftStart = chosenShift && !chosenShift.flexible && chosenShift.start ? hhmm(chosenShift.start) : (chosenCode ? null : legacyShiftStart)
+
+  const pub = (d) => d && ({ id: d.id, date: d.date, status: d.status, punchIn: d.punchIn || null, punchOut: d.punchOut || null, late: !!d.late, lateByMin: d.lateByMin || 0, workedMin: d.workedMin || 0, overtimeMin: d.overtimeMin || 0, needsReview: !!d.needsReview, shiftCode: d.shiftCode || '', incompleteShift: !!d.incompleteShift })
   const locOut = loc && { id: loc.id, name: loc.name, lat: loc.lat, lng: loc.lng, radiusM: radiusOf(loc), shiftStart: emp.shiftStart || loc.shiftStart || '', graceMin: grace, outsideRule: 'block' }
-  if (action === 'status') return { employee: { id: emp.id, name: emp.name }, location: locOut, date: clock.date, time: fmt(clock.min), now: nowMs, today: pub(today) }
+  if (action === 'status') return { employee: { id: emp.id, name: emp.name }, location: locOut, date: clock.date, time: fmt(clock.min), now: nowMs, today: pub(today), shiftOptions }
 
   // ── where is the person? ────────────────────────────────────────────────────────────────────────────────────────────────────
+  // No restriction for a Wayzim (non-UIPL) employee, or for anyone whose assigned location is itself marked
+  // "no restriction" (HR → Locations — for office/field staff who aren't expected to be on one site) — their
+  // punch is never blocked by distance or weak GPS, but wherever they are is still recorded and shown to HR.
+  const isUiplStaff = ((emp.organisation) || 'UIPL') === 'UIPL'
+  const noGeofence = !isUiplStaff || !!loc?.noGeofence
   const lat = Number(body.lat), lng = Number(body.lng), acc = num(body.accuracy, 0)
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) fail(400, 'invalid-argument', 'Your location was not received — allow location access and try again')
-  if (acc > MAX_RADIUS_M) fail(400, 'weak-gps', `Your location is too vague (about ${Math.round(acc)} m) to confirm you are within ${MAX_RADIUS_M} m of your location. Move to an open area or switch on GPS and try again.`)
+  if (!noGeofence && acc > MAX_RADIUS_M) fail(400, 'weak-gps', `Your location is too vague (about ${Math.round(acc)} m) to confirm you are within ${MAX_RADIUS_M} m of your location. Move to an open area or switch on GPS and try again.`)
   const hasPlace = loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng))
   const radius = radiusOf(loc)
   const dist = hasPlace ? Math.round(distanceM(lat, lng, Number(loc.lat), Number(loc.lng))) : null
   const inside = hasPlace ? dist <= radius : null
-  if (hasPlace && !inside) {      // a hard limit: no punch from further away than the allowed distance (never more than MAX_RADIUS_M)
+  if (!noGeofence && hasPlace && !inside) {      // a hard limit: no punch from further away than the allowed distance (never more than MAX_RADIUS_M)
     fail(403, 'outside-area', `You are about ${dist} m from ${loc.name || 'your assigned location'} — punching is allowed only within ${radius} m.`)
   }
   const geo = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, accuracy: Math.round(acc), distanceM: dist, inside, locationId: loc?.id || null }
-  const geoStatus = !hasPlace ? 'no-location' : inside ? 'inside' : 'outside'
+  const geoStatus = noGeofence ? 'unrestricted' : !hasPlace ? 'no-location' : inside ? 'inside' : 'outside'
   const iso = new Date(nowMs).toISOString()
   const stmts = []
   let doc, alert = null
@@ -106,19 +139,21 @@ export async function punch(body, ctx, env, HttpError) {
       status: keepStatus || 'present', statusSetBy: keepStatus ? 'manager' : 'auto', source: 'punch',
       punchIn: iso, punchInGeo: geo, geoStatusIn: geoStatus, late, lateByMin: late ? lateByMin : 0,
       locationId: loc?.id || null, locationName: loc?.name || '', shiftStart: shiftStart !== null ? fmt(shiftStart) : '',
-      needsReview: late || geoStatus !== 'inside', updatedAt: iso,
+      shiftCode: chosenCode, shiftEnd: chosenShift && !chosenShift.flexible ? (chosenShift.end || '') : '',
+      needsReview: late || (!noGeofence && geoStatus !== 'inside'), updatedAt: iso,
     }
-    if (late || geoStatus === 'outside') alert = { late, lateByMin, dist, loc }
+    if (late || (!noGeofence && geoStatus === 'outside')) alert = { late, lateByMin, dist, loc }
   } else {
     if (!today?.punchIn) fail(409, 'not-in', 'Punch in first.')
     if (today.punchOut) fail(409, 'already-out', `You already punched out today at ${fmt(localClock(Date.parse(today.punchOut), offset).min)}.`)
     const workedMin = Math.max(0, Math.round((nowMs - Date.parse(today.punchIn)) / 60000))
     const halfDayMin = num(loc?.halfDayMin, 240)
     const overtimeMin = overtimeOf(workedMin)
+    const incompleteShift = workedMin < FULL_SHIFT_MIN
     doc = {
-      ...today, punchOut: iso, punchOutGeo: geo, geoStatusOut: geoStatus, workedMin, overtimeMin,
+      ...today, punchOut: iso, punchOutGeo: geo, geoStatusOut: geoStatus, workedMin, overtimeMin, incompleteShift,
       suggestedStatus: workedMin < halfDayMin ? 'half-day' : '',
-      needsReview: !!today.needsReview || geoStatus !== 'inside' || workedMin < halfDayMin, updatedAt: iso,
+      needsReview: !!today.needsReview || (!noGeofence && geoStatus !== 'inside') || workedMin < halfDayMin || incompleteShift, updatedAt: iso,
     }
   }
   const { id: docId, v: prevV, ...data } = doc

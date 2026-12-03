@@ -8,7 +8,6 @@ import { LEAVE_TYPES, daysBetween, leaveBalances } from '../hr/utils/leavePolicy
 import { useLeaveSchemes } from '../hr/utils/useLeaveSchemes.js'
 import { EXPENSE_CATEGORIES } from '../hr/utils/expenseCategories.js'
 import { payrollMonthFor, monthLabel } from '../hr/utils/expenseCutoff.js'
-import { DEFAULT_SHIFT_DEFS, DAY_KEYS, mondayOf, shiftTimeLabel, daysForRotation } from '../hr/utils/shifts.js'
 import AttachmentPanel, { useAttachmentDraft } from '../finance/components/AttachmentPanel.jsx'
 import { uploadAttachments } from '../finance/utils/attachments.js'
 import { getPendingRequest, submitChangeRequest } from '../hr/utils/profileChangeRequests.js'
@@ -102,20 +101,11 @@ function Field({ k, v }) { return <div className="min-w-0"><p className="text-xs
 
 function Overview({ emp, manager, go }) {
   const [leaves, setLeaves] = useState([]); const [att, setAtt] = useState([]); const [slips, setSlips] = useState([])
-  const [myShift, setMyShift] = useState(null); const [shiftDef, setShiftDef] = useState(DEFAULT_SHIFT_DEFS)
   useEffect(() => {
     rowsFor('hr_leaves', emp.id).then(setLeaves).catch(() => {})
     rowsFor('hr_attendance', emp.id).then(setAtt).catch(() => {})
     rowsFor('hr_salary_slips', emp.id).then(setSlips).catch(() => {})
-    const week = mondayOf()
-    rowsFor('hr_shift_schedules', emp.id).then(rows => {
-      const saved = rows.find(r => r.weekStart === week)
-      if (saved) { setMyShift(saved); return }
-      // No explicit schedule saved for this week yet — project it from the rotation, if one is set.
-      getDoc(doc(db, 'hr_shift_rotations', emp.id)).then(d => { if (d.exists()) setMyShift({ days: daysForRotation(d.data(), week) }) }).catch(() => {})
-    }).catch(() => {})
-    if (emp.locationId) getDoc(doc(db, 'hr_shift_definitions', emp.locationId)).then(d => { if (d.exists() && d.data().shifts) setShiftDef({ ...DEFAULT_SHIFT_DEFS, ...d.data().shifts }) }).catch(() => {})
-  }, [emp.id, emp.locationId])
+  }, [emp.id])
   const schemes = useLeaveSchemes()
   const bal = leaveBalances(leaves, undefined, emp, schemes)
   const mk = monthKey()
@@ -131,24 +121,6 @@ function Overview({ emp, manager, go }) {
         <Field k="Work email" v={emp.email} /><Field k="Phone" v={emp.phone} />
       </div>
     </div>
-    {myShift && (
-      <div className={card}>
-        <h3 className="font-bold text-slate-800 mb-2">This week's shift</h3>
-        <div className="flex gap-2 flex-wrap">
-          {DAY_KEYS.map(([k, l]) => {
-            const c = myShift.days?.[k]
-            return (
-              <div key={k} className="text-center">
-                <p className="text-[10px] text-slate-400">{l}</p>
-                <span className={`inline-block mt-0.5 px-2 py-1 rounded-lg text-xs font-bold ${c === 'OFF' || !c ? 'bg-slate-100 text-slate-400' : 'bg-blue-100 text-blue-700'}`} title={c && c !== 'OFF' ? shiftTimeLabel(shiftDef[c]) : ''}>
-                  {c || '—'}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    )}
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <button onClick={() => go('leave')} className={card + ' text-left hover:shadow-md'}>
         <p className="text-xs text-slate-400">Leave balance</p>
@@ -580,7 +552,9 @@ function ExpensesTab({ emp, user, reports }) {
             <div className="flex items-center justify-between gap-3">
               <button type="button" onClick={() => setOpenId(p => p === c.id ? '' : c.id)} className="text-left flex-1">
                 <p className="font-medium text-slate-800">{c.category} · {inr(c.amount)}</p>
-                <p className="text-xs text-slate-500">{fmtDate(c.date)} · {c.description} · pay in {monthLabel(c.payrollMonth)}</p>
+                <p className="text-xs text-slate-500">{fmtDate(c.date)} · {c.description} · {c.status === 'reimbursed'
+                  ? `reimbursed in ${monthLabel(c.reimbursedInMonth || c.payrollMonth)} salary`
+                  : `pay in ${monthLabel(c.payrollMonth)}`}</p>
               </button>
               <div className="flex items-center gap-2 flex-shrink-0">
                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS[c.status] || 'bg-slate-100 text-slate-500'}`}>{{ pending_manager: 'awaiting manager', pending_hr: 'awaiting HR', approved: 'approved', rejected: 'rejected', reimbursed: 'reimbursed' }[c.status] || c.status}</span>

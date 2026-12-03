@@ -282,7 +282,8 @@ export default function UserManagement() {
       {success && <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">✅ {success}</div>}
 
       {showForm && (
-        <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={() => { setShowForm(false); resetForm() }}>
+        <div className="bg-white rounded-2xl shadow-xl border border-slate-200/70 p-5 w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
           <h3 className="font-bold text-slate-800 mb-4">{editing ? 'Edit User' : 'Add New User'}</h3>
           {error && <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">{error}</div>}
           <form onSubmit={handleSave} className="grid grid-cols-2 gap-4">
@@ -380,6 +381,7 @@ export default function UserManagement() {
               </button>
             </div>
           </form>
+        </div>
         </div>
       )}
 

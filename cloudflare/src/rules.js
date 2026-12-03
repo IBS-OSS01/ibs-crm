@@ -11,7 +11,7 @@ const OPEN = [
   'inventory_items', 'inventory_warehouses', 'inventory_stocks', 'inventory_consumption_requests', 'inventory_spare_requests',
   'inventory_stock_adjustments', 'inventory_stock_transfers', 'inventory_reorder_consolidations',
   'crm_customers', 'crm_contacts', 'crm_products', 'crm_orders', 'crm_deals', 'crm_sites', 'crm_tasks',
-  'hr_employees', 'hr_attendance', 'hr_leaves', 'hr_salary_slips', 'hr_advances', 'hr_expenses', 'hr_profile_change_requests',
+  'hr_employees', 'hr_attendance', 'hr_leaves', 'hr_salary_slips', 'hr_advances', 'hr_expenses', 'hr_overtime_claims', 'hr_profile_change_requests',
   'project_tasks', 'project_service_logs', 'projects', 'project_costs',
   'finance_expenses', 'finance_payments', 'finance_payables', 'finance_vendors', 'finance_hsn_codes', 'finance_invoices', 'finance_bank_accounts',
   'finance_vouchers', 'finance_counters', 'finance_purchase_orders', 'finance_stock_journals', 'finance_tds_sections', 'finance_tds_challans',
@@ -41,8 +41,7 @@ export const RULES = {
   hr_posh_events: { read: 'H', create: 'H', update: 'H', delete: 'H' },              // POSH awareness sessions / training record
   hr_locations: adminWrites,            // office / site locations used to check attendance punches
   hr_shift_definitions: { read: P, create: 'SM', update: 'SM', delete: 'SM' },   // per-site shift timings (G/A/B/C), set by the site/service manager
-  hr_shift_schedules: { read: P, create: 'SM', update: 'SM', delete: 'SM' },     // weekly shift roster per employee, set by their site/service manager
-  hr_shift_rotations: { read: P, create: 'SM', update: 'SM', delete: 'SM' },     // rotating shift sequence (e.g. B->A->C) an employee cycles through week to week
+  inventory_item_audit: { read: A, create: P, update: false, delete: false },   // who changed what on an item master (name, rates, HSN…) and when; admin-only read, append-only
   company_settings: adminWrites,
   finance_accounts: adminWrites,
   finance_journal_entries: adminWrites,
@@ -69,7 +68,7 @@ export function allowed(col, action, ctx, extra = {}) {
     case A: return admin
     case 'H': return provisioned && ['admin', 'hr_manager', 'general_manager'].includes(ctx.role)      // HR staff
     case 'PM': return provisioned && (admin || ctx.role === 'project_manager' || ctx.role === 'sales_manager')
-    case 'SM': return provisioned && (admin || ['service_manager', 'project_manager'].includes(ctx.role))   // site / service manager
+    case 'SM': return provisioned && (admin || ['service_manager', 'project_manager', 'hr_manager', 'general_manager'].includes(ctx.role))   // site / service manager, or HR
     case 'LINK': return (extra.changedKeys || []).every(k => PUBLIC_LINK_KEYS.includes(k))
     default: return false
   }
