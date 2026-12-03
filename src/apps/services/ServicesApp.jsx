@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import ServicesDashboard from './pages/ServicesDashboard.jsx'
@@ -21,10 +21,9 @@ import TeamAttendance from '../hr/pages/TeamAttendance.jsx'
 
 const MANAGER_ROLES = ['admin', 'sales_manager', 'sales_director', 'project_manager', 'service_manager', 'solution_manager']
 
-// Finance-style grouped vertical navigation. Every existing page keeps its
-// exact same route path (nothing elsewhere in the app links to a moved
-// path), just regrouped under fewer, O&M-oriented sections instead of one
-// flat sidebar list.
+// HR-style horizontal tab navigation (group tabs on top, that group's pages on a second row) — the same
+// treatment already used by the HR module, which wraps cleanly on a phone instead of needing a hamburger
+// menu and a full-screen sidebar overlay. Every existing page keeps its exact same route path.
 const NAV_GROUPS = [
   { label: 'Dashboard', items: [
     { label: 'Dashboard', icon: '📊', path: '/services', exact: true },
@@ -63,7 +62,6 @@ export default function ServicesApp() {
   const location = useLocation()
   const { userProfile } = useAuth()
   const userRole = userProfile?.role || ''
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   const filteredGroups = NAV_GROUPS.map(g => ({
     ...g,
@@ -73,58 +71,36 @@ export default function ServicesApp() {
   const isActive = (item) =>
     item.exact ? (location.pathname === item.path || location.pathname === item.path + '/') : location.pathname.startsWith(item.path)
 
-  const currentLabel = filteredGroups.flatMap(g => g.items).find(isActive)?.label || 'Services'
+  const activeGroup = filteredGroups.find(g => g.items.some(isActive)) || filteredGroups[0]
 
-  const go = (path) => { navigate(path); setMobileNavOpen(false) }
-
-  const navItemCls = (item) =>
-    `w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-left transition ${
-      isActive(item) ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
-    }`
-
-  const navBody = (
-    <>
-      {filteredGroups.map(g => (
-        <div key={g.label} className="mb-4">
-          <p className="px-3 mb-1 text-xs font-bold uppercase tracking-wider text-slate-400">{g.label}</p>
-          <div className="space-y-0.5">
-            {g.items.map(it => (
-              <button key={it.path} onClick={() => go(it.path)} className={navItemCls(it)}>
-                <span>{it.icon}</span>{it.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </>
-  )
+  const go = (path) => navigate(path)
 
   return (
-    <div className="h-full flex overflow-hidden">
-      {/* Mobile top bar — toggles the sidebar as a full-screen overlay */}
-      <div className="md:hidden fixed top-0 inset-x-0 z-30 flex items-center gap-2 bg-white border-b border-slate-200 px-3 py-2">
-        <button onClick={() => setMobileNavOpen(o => !o)}
-          className="p-1.5 rounded-lg bg-slate-100 text-slate-600 text-sm">☰</button>
-        <span className="text-sm font-semibold text-slate-700">{currentLabel}</span>
+    <div className="h-full flex flex-col overflow-hidden bg-slate-50">
+      <div className="flex flex-wrap gap-1 px-3 sm:px-4 pt-3 bg-white border-b border-slate-200 flex-shrink-0">
+        {filteredGroups.map(g => (
+          <button key={g.label} onClick={() => go(g.items[0].path)}
+            className={`px-3 sm:px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${
+              g === activeGroup ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}>
+            {g.label}
+          </button>
+        ))}
       </div>
-
-      {/* Sidebar */}
-      <aside className={`
-        ${mobileNavOpen ? 'flex' : 'hidden'} md:flex
-        fixed md:relative inset-0 md:inset-auto z-20 md:z-auto
-        w-full md:w-60 flex-shrink-0 flex-col
-        bg-white border-r border-slate-200
-        pt-14 md:pt-3 px-2 pb-3 overflow-y-auto
-      `}>
-        {navBody}
-      </aside>
-
-      {/* Backdrop for mobile overlay */}
-      {mobileNavOpen && (
-        <div className="md:hidden fixed inset-0 z-10 bg-black/20" onClick={() => setMobileNavOpen(false)} />
+      {activeGroup?.items.length > 1 && (
+        <div className="flex flex-wrap gap-2 px-3 sm:px-4 py-2 bg-slate-100 border-b border-slate-200 flex-shrink-0">
+          {activeGroup.items.map(it => (
+            <button key={it.path} onClick={() => go(it.path)}
+              className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap flex items-center gap-1 transition ${
+                isActive(it) ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}>
+              <span>{it.icon}</span>{it.label}
+            </button>
+          ))}
+        </div>
       )}
 
-      <main className="app-main flex-1 overflow-auto pt-12 md:pt-0">
+      <main className="app-main flex-1 overflow-auto">
         <Routes>
           <Route path="/"            element={<ServicesDashboard />} />
           <Route path="/stock-levels" element={<StockLevels />} />
