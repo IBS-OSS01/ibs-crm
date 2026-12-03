@@ -89,7 +89,16 @@ export default function TeamAttendance() {
   }, [date, to])
 
   const locName = (id) => locations.find(l => l.id === id)?.name || ''
-  const canSee = (e) => e && (isHR || e.managerUserId === user?.uid) && (!siteId || e.locationId === siteId)
+
+  // A manager sees their direct reports AND everyone under them (their reports' reports, and so on) — e.g. if
+  // Mandeep reports to Pavan and has 9 people of his own, Pavan sees all 10, not just Mandeep.
+  const empByUserId = useMemo(() => { const m = {}; Object.values(emps).forEach(x => { if (x.userId) m[x.userId] = x }); return m }, [emps])
+  const reportsUpTo = (e, uid, depth = 0) => {
+    if (!e || !uid || depth > 15) return false
+    if (e.managerUserId === uid) return true
+    return reportsUpTo(empByUserId[e.managerUserId], uid, depth + 1)
+  }
+  const canSee = (e) => e && (isHR || reportsUpTo(e, user?.uid)) && (!siteId || e.locationId === siteId)
   const mine = useMemo(() => Object.values(emps).filter(canSee), [emps, isHR, user, siteId])
 
   // What the day shows with no explicit record: the employee's default week off (Sat+Sun for a 5-day work
