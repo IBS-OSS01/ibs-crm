@@ -42,6 +42,7 @@ function locationText(r, which, geoLabels) {
 export default function TeamAttendance() {
   const { user, userProfile } = useAuth()
   const isAdmin = userProfile?.role === 'admin'
+  const isHR = isAdmin || ['hr_manager', 'general_manager'].includes(userProfile?.role)
   const [date, setDate] = useState(todayStr())
   const [to, setTo] = useState(todayStr())
   const [emps, setEmps] = useState({})             // employeeId -> employee
@@ -81,8 +82,8 @@ export default function TeamAttendance() {
   }, [date, to])
 
   const locName = (id) => locations.find(l => l.id === id)?.name || ''
-  const canSee = (e) => e && (isAdmin || e.managerUserId === user?.uid) && (!siteId || e.locationId === siteId)
-  const mine = useMemo(() => Object.values(emps).filter(canSee), [emps, isAdmin, user, siteId])
+  const canSee = (e) => e && (isHR || e.managerUserId === user?.uid) && (!siteId || e.locationId === siteId)
+  const mine = useMemo(() => Object.values(emps).filter(canSee), [emps, isHR, user, siteId])
 
   // What the day shows with no explicit record: the employee's default week off (Sat+Sun for a 5-day work
   // week, else just Sunday).
@@ -161,7 +162,7 @@ export default function TeamAttendance() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Attendance</h2>
-          <p className="text-slate-500 text-sm">{isAdmin ? 'Everyone' : 'People who report to you'} · punches are timed by the server and checked against each person's work location.{!singleDay ? ' Pick a single date to mark the day.' : ''}</p>
+          <p className="text-slate-500 text-sm">{isHR ? 'Everyone' : 'People who report to you'} · punches are timed by the server and checked against each person's work location.{!singleDay ? ' Pick a single date to mark the day.' : ''}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={siteId} onChange={e => setSiteId(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg text-sm">
