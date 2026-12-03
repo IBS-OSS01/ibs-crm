@@ -3,7 +3,6 @@ import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { clearDataCache, dataCacheInfo, getCollectionCached, setDoc, updateDoc, doc } from '../../lib/cachedFirestore'
 import { db } from '../../lib/firebase-config'
-import { useBrand } from '../../lib/brand.js'
 import { useFinancePerms } from './components/FinanceUI.jsx'
 import { projectCentreWork } from './utils/projectPnl.js'
 import FinanceDashboard from './pages/FinanceDashboard.jsx'
@@ -70,9 +69,6 @@ const NavIcon = ({ id }) => (
 
 const MANAGER_ROLES = ['admin','sales_manager','sales_director','project_manager','service_manager','solution_manager']
 
-const OPEN_KEY = 'finance.nav.open2'
-const loadOpen = () => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || 'null') } catch { return null } }
-
 // The app keeps what it has read from Firebase (so pages open instantly and the free daily read quota lasts). Changes made by
 // someone else, or from another device, appear after a few hours — or right away when this is pressed.
 function RefreshData({ compact }) {
@@ -95,9 +91,7 @@ export default function FinanceApp() {
   const location = useLocation()
   const navigate = useNavigate()
   const { userProfile } = useAuth()
-  const brand = useBrand()
   const isManager = MANAGER_ROLES.includes(userProfile?.role || '')
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const { canWrite } = useFinancePerms()
@@ -135,19 +129,11 @@ export default function FinanceApp() {
     if (claimed && claimed.path.split('?')[0] === base) return false
     return base === '/finance' ? (location.pathname === '/finance' || location.pathname === '/finance/') : location.pathname.startsWith(base)
   }
-  const activeGroup = NAV_GROUPS.find(g => g.items.some(it => isActive(it.path)))?.id || 'home'
+  const activeGroupId = NAV_GROUPS.find(g => g.items.some(it => isActive(it.path)))?.id || 'home'
+  const activeGroup = NAV_GROUPS.find(g => g.id === activeGroupId) || NAV_GROUPS[0]
   const currentLabel = NAV_GROUPS.flatMap(g => g.items).find(it => isActive(it.path))?.label || 'Finance'
 
-  // Sidebar groups: collapsed by default except the one you are in (remembered per browser).
-  const [openGroups, setOpenGroups] = useState(() => loadOpen() || ['home', 'sales', 'purchases'])
-  const toggleGroup = (id) => setOpenGroups(o => {
-    const n = o.includes(id) ? o.filter(x => x !== id) : [...o, id]
-    try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)) } catch { /* private mode */ }
-    return n
-  })
-  const isOpen = (id) => openGroups.includes(id) || id === activeGroup
-
-  const go = (path) => { navigate(path); setMobileNavOpen(false) }
+  const go = (path) => navigate(path)
 
   // Ctrl/Cmd+K opens search from anywhere in Finance (typing "/" does too, unless you are in a field).
   useEffect(() => {
@@ -161,90 +147,58 @@ export default function FinanceApp() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const navItemCls = (path) =>
-    `w-full flex items-center gap-2.5 pl-10 pr-3 py-1.5 rounded-lg text-[13px] text-left transition ${
-      isActive(path) ? 'bg-blue-600 text-white font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
-    }`
-
-  const navBody = (
-    <>
-      <div className="px-3 pt-1 pb-4 flex items-center gap-2 text-white">
-        <span className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold">₹</span>
-        <div className="leading-tight"><p className="font-bold text-[15px]">Books</p><p className="text-[10px] text-slate-400 tracking-wide">{String(brand.companyShort || '').toUpperCase()} · FINANCE</p></div>
-      </div>
-      {NAV_GROUPS.map(g => {
-        const open = isOpen(g.id), single = g.items.length === 1
-        const here = g.id === activeGroup
-        return (
-          <div key={g.id} className="mb-0.5">
-            <button onClick={() => single ? go(g.items[0].path) : toggleGroup(g.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition ${single && isActive(g.items[0].path) ? 'bg-blue-600 text-white font-semibold' : here ? 'text-white font-semibold' : 'text-slate-200 hover:bg-white/10'}`}>
-              <span className={here ? 'text-blue-400' : 'text-slate-400'}><NavIcon id={g.id} /></span><span className="flex-1 text-left">{g.label}</span>
-              {!single && <span className={`text-slate-500 text-[10px] transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>}
-            </button>
-            {open && !single && (
-              <div className="space-y-0.5 mt-0.5 mb-1.5">
-                {g.items.map(it => (
-                  <button key={it.path} onClick={() => go(it.path)} className={navItemCls(it.path)}>{it.label}</button>
-                ))}
-              </div>
-            )}
-          </div>
-        )
-      })}
-      <div className="pt-3 mt-2 border-t border-white/10 space-y-0.5">
-        <button onClick={() => go('/finance/my-tasks')} className={navItemCls('/finance/my-tasks')}>My tasks</button>
-        {isManager && <button onClick={() => go('/finance/task-tracker')} className={navItemCls('/finance/task-tracker')}>Task tracker</button>}
-      </div>
-    </>
-  )
-
   return (
-    <div className="h-full flex overflow-hidden">
-      {/* Mobile top bar */}
-      <div className="md:hidden fixed top-0 inset-x-0 z-30 flex items-center gap-2 bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2">
-        <button onClick={() => setMobileNavOpen(o => !o)} className="p-1.5 rounded-lg bg-slate-100 text-slate-600 text-sm" aria-label="Menu">☰</button>
-        <span className="text-sm font-semibold text-slate-700 flex-1 truncate">{currentLabel}</span>
+    <div className="h-full flex flex-col overflow-hidden bg-slate-50">
+      {/* Utility bar: search, refresh, quick-add — the same on every screen size */}
+      <div className="flex items-center gap-2 bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex-shrink-0">
+        <button onClick={() => setPaletteOpen(true)} className="flex items-center gap-2 flex-1 max-w-md px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/70 text-slate-500 text-sm transition">
+          <span>🔍</span><span className="flex-1 text-left truncate">Search in Finance</span><kbd className="hidden sm:inline text-[10px] border border-slate-300 rounded px-1">/</kbd>
+        </button>
+        <span className="hidden lg:inline text-xs text-slate-500 truncate">{currentLabel}</span>
         <RefreshData compact />
-        <button onClick={() => setPaletteOpen(true)} className="p-1.5 rounded-lg bg-slate-100 text-slate-600 text-sm" aria-label="Search">🔍</button>
+        <button onClick={() => setAddOpen(true)} className="w-8 h-8 flex-shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xl leading-none flex items-center justify-center shadow-sm" aria-label="New" title="Create new">＋</button>
       </div>
 
-      {/* Sidebar */}
-      <aside className={`
-        ${mobileNavOpen ? 'flex' : 'hidden'} md:flex
-        fixed md:relative inset-0 md:inset-auto z-20 md:z-auto
-        w-full md:w-60 flex-shrink-0 flex-col
-        bg-[#1f2a3d] text-white border-r border-slate-800
-        pt-14 md:pt-3 px-2 pb-20 md:pb-3 overflow-y-auto
-      `}>
-        {navBody}
-      </aside>
-
-      {mobileNavOpen && <div className="md:hidden fixed inset-0 z-10 bg-black/20" onClick={() => setMobileNavOpen(false)} />}
-
-      {/* Mobile bottom bar: the things people do on a phone, with + in the middle */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 items-end px-1 pb-[env(safe-area-inset-bottom)]">
-        {[['Home', '🏠', '/finance'], ['Sell', '🧾', '/finance/invoices']].map(([l, i, p]) => (
-          <button key={l} onClick={() => go(p)} className={`flex flex-col items-center py-2 text-[11px] ${isActive(p) ? 'text-blue-600 font-semibold' : 'text-slate-500'}`}><span className="text-lg leading-none">{i}</span>{l}</button>
+      {/* Group tabs — horizontal, wraps at any width instead of a hamburger + sidebar overlay */}
+      <div className="flex flex-wrap gap-1 px-3 sm:px-4 pt-2 bg-white border-b border-slate-200 flex-shrink-0">
+        {NAV_GROUPS.map(g => (
+          <button key={g.id} onClick={() => go(g.items[0].path)}
+            className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${
+              g.id === activeGroup.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}>
+            <NavIcon id={g.id} />{g.label}
+          </button>
         ))}
-        <button onClick={() => setAddOpen(true)} className="mb-2 mx-auto w-12 h-12 rounded-full bg-blue-600 text-white text-2xl shadow-lg flex items-center justify-center active:scale-95 transition" aria-label="New">＋</button>
-        {[['Buy', '🛒', '/finance/vouchers/purchase'], ['Reports', '📈', '/finance/reports']].map(([l, i, p]) => (
-          <button key={l} onClick={() => go(p)} className={`flex flex-col items-center py-2 text-[11px] ${isActive(p) ? 'text-blue-600 font-semibold' : 'text-slate-500'}`}><span className="text-lg leading-none">{i}</span>{l}</button>
-        ))}
-      </nav>
+        <button onClick={() => go('/finance/my-tasks')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${
+            isActive('/finance/my-tasks') ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}>✅ My tasks</button>
+        {isManager && (
+          <button onClick={() => go('/finance/task-tracker')}
+            className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition ${
+              isActive('/finance/task-tracker') ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}>📊 Task tracker</button>
+        )}
+      </div>
+
+      {/* Pages within the active group */}
+      {activeGroup.items.length > 1 && (
+        <div className="flex flex-wrap gap-2 px-3 sm:px-4 py-2 bg-slate-100 border-b border-slate-200 flex-shrink-0">
+          {activeGroup.items.map(it => (
+            <button key={it.path} onClick={() => go(it.path)}
+              className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap flex items-center gap-1 transition ${
+                isActive(it.path) ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}>
+              <span>{it.icon}</span>{it.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onGo={go} />
       <QuickAddSheet open={addOpen} onClose={() => setAddOpen(false)} onGo={go} />
 
-      <main className="app-main flex-1 overflow-auto pt-12 pb-16 md:pt-0 md:pb-0">
-        <div className="hidden md:flex sticky top-0 z-10 items-center gap-3 bg-white/95 backdrop-blur border-b border-slate-200 px-5 py-2">
-          <button onClick={() => setPaletteOpen(true)} className="flex items-center gap-2 w-full max-w-md px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/70 text-slate-500 text-sm transition">
-            <span>🔍</span><span className="flex-1 text-left">Search in Finance</span><kbd className="text-[10px] border border-slate-300 rounded px-1">/</kbd>
-          </button>
-          <span className="ml-auto text-xs text-slate-500 hidden lg:inline">{currentLabel}</span>
-          <RefreshData />
-          <button onClick={() => setAddOpen(true)} className="w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xl leading-none flex items-center justify-center shadow-sm" aria-label="New" title="Create new">＋</button>
-        </div>
+      <main className="app-main flex-1 overflow-auto">
         <Routes>
           <Route path="/"             element={<FinanceDashboard />} />
           <Route path="/invoices"     element={<Invoices />} />
