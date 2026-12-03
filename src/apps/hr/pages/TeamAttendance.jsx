@@ -23,6 +23,13 @@ const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 const geoKey = (geo) => geo ? `${Number(geo.lat).toFixed(4)},${Number(geo.lng).toFixed(4)}` : ''
 
+// Same rule the punch Worker uses, so an HR-edited day lines up with the auto-calculated ones.
+const FULL_SHIFT_MIN = 9 * 60
+const OT_MIN_EXTRA_MIN = 2 * 60
+const overtimeOf = (workedMin) => { const extra = Math.max(0, workedMin - FULL_SHIFT_MIN); return extra > OT_MIN_EXTRA_MIN ? extra : 0 }
+const toTimeInput = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+const fromTimeInput = (dateStr, t) => t ? new Date(`${dateStr}T${t}:00`).toISOString() : null
+
 // Where a punch actually happened: the assigned site if they were actually near it (even on an unrestricted
 // location — reverse geocoding can name the nearest shop/bank instead of the office itself, which reads as
 // wrong even though the punch was right there), a readable place name (resolved via reverse geocoding, raw
@@ -138,6 +145,34 @@ export default function TeamAttendance() {
     } catch (x) { setErr('Could not save: ' + x.message) } finally { setSavingId('') }
   }
 
+  // Admin/HR can amend a punch that was missed, wrong, or needs a correction — editing the times directly
+  // recomputes worked/overtime/incomplete so the day stays consistent with what the punch Worker would show.
+  const [editRow, setEditRow] = useState(null)   // { e, date, punchIn: 'HH:MM', punchOut: 'HH:MM' }
+  const openEdit = (e, d, r) => setEditRow({ e, date: d, punchIn: toTimeInput(r?.punchIn), punchOut: toTimeInput(r?.punchOut) })
+  const saveEditTimes = async () => {
+    const { e, date: d, punchIn, punchOut } = editRow
+    setSavingId(e.id); setErr('')
+    try {
+      const inIso = fromTimeInput(d, punchIn), outIso = fromTimeInput(d, punchOut)
+      const workedMin = inIso && outIso ? Math.max(0, Math.round((new Date(outIso) - new Date(inIso)) / 60000)) : 0
+      const patch = {
+        punchIn: inIso, punchOut: outIso, workedMin, overtimeMin: inIso && outIso ? overtimeOf(workedMin) : 0,
+        incompleteShift: !!(inIso && outIso) && workedMin < FULL_SHIFT_MIN,
+        editedById: user.uid, editedByName: userProfile?.name || user.email || '', editedAt: new Date().toISOString(),
+        needsReview: false, reviewed: true,
+      }
+      const existing = recs.find(x => x.employeeId === e.id && x.date === d)
+      if (existing) { await updateDoc(doc(db, 'hr_attendance', existing.id), patch); setRecs(p => p.map(x => x.id === existing.id ? { ...x, ...patch } : x)) }
+      else {
+        const id = `${e.id}_${d}`
+        const full = { employeeId: e.id, employeeName: e.name || '', date: d, month: d.slice(0, 7), status: inIso ? 'present' : '', statusSetBy: 'manager', source: 'manual', ...patch }
+        await setDoc(doc(db, 'hr_attendance', id), full)
+        setRecs(p => [...p, { id, ...full }])
+      }
+      setEditRow(null)
+    } catch (x) { setErr('Could not save: ' + x.message) } finally { setSavingId('') }
+  }
+
   const count = (s) => mine.filter(e => effStatus(e, date) === s).length
   const notIn = mine.filter(e => !recs.find(r => r.employeeId === e.id && r.date === date)?.punchIn && effStatus(e, date) !== 'week-off').length
   const pending = shown.filter(({ r }) => r?.needsReview && !r?.reviewed).length
@@ -215,7 +250,9 @@ export default function TeamAttendance() {
                     {!singleDay && <td className="px-3 py-2 whitespace-nowrap text-slate-500">{d}</td>}
                     <td className="px-4 py-2"><div className="font-medium text-slate-800">{e?.name || r?.employeeName}</div><div className="text-xs text-slate-400">{[e?.designation || e?.department, locName(e?.locationId)].filter(Boolean).join(' · ')}</div></td>
                     <td className="px-3 py-2 whitespace-nowrap">{hm(r?.punchIn)}{r?.shiftCode && <span className="ml-1 text-slate-400">· {r.shiftCode}</span>}{r?.late && <span className="ml-1 px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">LATE {r.lateByMin}m</span>}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{hm(r?.punchOut)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{hm(r?.punchOut)}
+                      {isHR && e && <button onClick={() => openEdit(e, d, r)} title="Amend punch in/out" className="ml-1 text-slate-400 hover:text-slate-700">✎</button>}
+                      {r?.editedByName && <div className="text-[10px] text-slate-400">edited by {r.editedByName}</div>}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{dur(r?.workedMin)}
                       {r?.overtimeMin > 0 && <span className="ml-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">OT {dur(r.overtimeMin)}</span>}
                       {r?.incompleteShift && <span className="ml-1 px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">UNDER 9H</span>}
@@ -249,6 +286,24 @@ export default function TeamAttendance() {
           </table>
         )}
       </div>
+
+      {editRow && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={() => setEditRow(null)}>
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200/70 p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-slate-900">Amend punch times</h3>
+            <p className="text-sm text-slate-500 mb-4">{editRow.e?.name} · {editRow.date}</p>
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <label className="text-xs text-slate-500">Punch in<input type="time" value={editRow.punchIn} onChange={e => setEditRow(p => ({ ...p, punchIn: e.target.value }))} className="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm" /></label>
+              <label className="text-xs text-slate-500">Punch out<input type="time" value={editRow.punchOut} onChange={e => setEditRow(p => ({ ...p, punchOut: e.target.value }))} className="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm" /></label>
+            </div>
+            <p className="text-xs text-slate-400 mb-4">Leave a field blank to clear that punch. Worked hours and overtime are recalculated from the times entered here.</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setEditRow(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+              <button onClick={saveEditTimes} disabled={savingId === editRow.e?.id} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg disabled:opacity-50">Save</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
