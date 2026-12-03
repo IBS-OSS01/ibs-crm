@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import { collection, getDocs, doc, setDoc, updateDoc, query, where } from '../../../lib/cachedFirestore'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { collection, getDocs, doc, setDoc, updateDoc, query, where, callWorker } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 import { isOffDate } from '../utils/shifts.js'
@@ -21,16 +21,20 @@ const hm = (iso) => iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-d
 const dur = (m) => m || m === 0 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '—'
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
-// Where a punch actually happened: the assigned site if within range, the raw coordinates if the site has no
-// geofence or the employee has none assigned, or a flagged "too far" if they punched outside the allowed radius.
-function locationText(r, which) {
+const geoKey = (geo) => geo ? `${Number(geo.lat).toFixed(4)},${Number(geo.lng).toFixed(4)}` : ''
+
+// Where a punch actually happened: the assigned site if within range, a readable place name (resolved via
+// reverse geocoding, raw coordinates while that's still loading) if the site has no geofence or the employee
+// has none assigned, or a flagged "too far" if they punched outside the allowed radius.
+function locationText(r, which, geoLabels) {
   const geo = which === 'in' ? r?.punchInGeo : r?.punchOutGeo
   const status = which === 'in' ? r?.geoStatusIn : r?.geoStatusOut
   if (!geo) return { text: '—', flagged: false }
   if (status === 'inside') return { text: `${r.locationName || 'assigned site'} (${geo.distanceM} m)`, flagged: false }
-  if (status === 'unrestricted') return { text: `📍 ${geo.lat}, ${geo.lng}`, flagged: false }
+  const place = geoLabels[geoKey(geo)]
+  if (status === 'unrestricted') return { text: `📍 ${place || `${geo.lat}, ${geo.lng}`}`, flagged: false }
   if (status === 'outside') return { text: `✗ ${geo.distanceM} m from ${r.locationName || 'site'}`, flagged: true }
-  return { text: '📍 ' + (geo.lat !== undefined ? `${geo.lat}, ${geo.lng}` : 'unknown') + ' (no site assigned)', flagged: false }
+  return { text: `📍 ${place || `${geo.lat ?? 'unknown'}, ${geo.lng ?? ''}`} (no site assigned)`, flagged: false }
 }
 
 export default function TeamAttendance() {
@@ -46,6 +50,8 @@ export default function TeamAttendance() {
   const [loading, setLoading] = useState(true)
   const [savingId, setSavingId] = useState('')
   const [err, setErr] = useState('')
+  const [geoLabels, setGeoLabels] = useState({})   // "lat,lng" -> place name, for unrestricted/no-site punches
+  const geoInFlight = useRef(new Set())
 
   const singleDay = date === to
 
@@ -88,6 +94,32 @@ export default function TeamAttendance() {
     : recs.filter(r => canSee(emps[r.employeeId])).map(r => ({ e: emps[r.employeeId], date: r.date, r }))
   const shown = onlyReview ? rows.filter(({ r }) => r?.needsReview && !r?.reviewed) : rows
 
+  // Resolve place names for any unrestricted/no-site punches currently on screen — one lookup per distinct point,
+  // skipping ones already resolved (the Worker itself caches each point too).
+  useEffect(() => {
+    const geos = []
+    for (const { r } of shown) {
+      for (const which of ['in', 'out']) {
+        const geo = which === 'in' ? r?.punchInGeo : r?.punchOutGeo
+        const status = which === 'in' ? r?.geoStatusIn : r?.geoStatusOut
+        const k = geo && geoKey(geo)
+        if (geo && (status === 'unrestricted' || status === 'no-location') && !geoLabels[k] && !geoInFlight.current.has(k)) geos.push(geo)
+      }
+    }
+    const uniq = [...new Map(geos.map(g => [geoKey(g), g])).values()]
+    if (!uniq.length) return
+    uniq.forEach(g => geoInFlight.current.add(geoKey(g)))
+    let off = false
+    Promise.all(uniq.map(g => callWorker('/v1/reverse-geocode', { lat: g.lat, lng: g.lng }).then(res => [geoKey(g), res.label]).catch(() => null)))
+      .then(pairs => {
+        uniq.forEach(g => geoInFlight.current.delete(geoKey(g)))
+        if (off) return
+        const add = {}; for (const p of pairs) if (p) add[p[0]] = p[1]
+        if (Object.keys(add).length) setGeoLabels(prev => ({ ...prev, ...add }))
+      })
+    return () => { off = true }
+  }, [shown, geoLabels])
+
   const mark = async (e, status) => {
     setSavingId(e.id); setErr('')
     const r = recs.find(x => x.employeeId === e.id && x.date === date)
@@ -116,7 +148,7 @@ export default function TeamAttendance() {
         ['Date', 'Employee', 'Shift', 'Punch in', 'Punch out', 'Worked', 'Overtime', 'Late (min)', 'Shift incomplete', 'Location in', 'Location out', 'Status'],
         ...shown.map(({ e, date: d, r }) => [
           d, e?.name || r?.employeeName || '', r?.shiftCode || '', hm(r?.punchIn), hm(r?.punchOut), dur(r?.workedMin), dur(r?.overtimeMin),
-          r?.late ? r.lateByMin : '', r?.incompleteShift ? 'Yes' : 'No', locationText(r, 'in').text, locationText(r, 'out').text, r?.status || '',
+          r?.late ? r.lateByMin : '', r?.incompleteShift ? 'Yes' : 'No', locationText(r, 'in', geoLabels).text, locationText(r, 'out', geoLabels).text, r?.status || '',
         ]),
       ],
     }])
@@ -173,7 +205,7 @@ export default function TeamAttendance() {
               {singleDay ? <th className="text-left px-3 py-2">Mark the day</th> : <th className="text-center px-3 py-2">Status</th>}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {shown.map(({ e, date: d, r }) => {
-                const locIn = locationText(r, 'in'), locOut = locationText(r, 'out')
+                const locIn = locationText(r, 'in', geoLabels), locOut = locationText(r, 'out', geoLabels)
                 const flagged = r?.late || r?.incompleteShift
                 return (
                   <tr key={`${e?.id}_${d}`} className={flagged ? 'bg-red-50/60' : r?.needsReview && !r?.reviewed ? 'bg-amber-50/50' : ''}>

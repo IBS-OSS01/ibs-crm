@@ -18,7 +18,7 @@ import { verifyIdToken } from './auth.js'
 import { allowed } from './rules.js'
 import { applyOp, changedKeys, hasMarker, WriteError } from './docops.js'
 import { punch } from './punch.js'
-import { resolveMapsLink } from './maps.js'
+import { resolveMapsLink, reverseGeocode } from './maps.js'
 import { applyMfa, handleMfa } from './mfa.js'
 import { REVEALABLE, isHr, isScoped, visibleEmployees, scopeOf, stripEmployee, canWriteRow, auditStmts, logAudit, isSensitiveRead } from './hrprivacy.js'
 
@@ -239,6 +239,7 @@ export default {
         case '/v1/commit': return reply(req, env, await commit(body, ctx, env))
         case '/v1/punch': return reply(req, env, await punch(body, ctx, env, HttpError))
         case '/v1/resolve-maps-link': return reply(req, env, await resolveMapsLink(body, ctx, env, HttpError))
+        case '/v1/reverse-geocode': return reply(req, env, await reverseGeocode(body, ctx, env, HttpError))
         case '/v1/audit-reveal': {      // someone un-masked an ID / bank number on screen: log it (field name only, never the value)
           need(ctx.provisioned, 403, 'forbidden', 'Not provisioned')
           const field = String(body.field || ''), emp = String(body.emp || '')
