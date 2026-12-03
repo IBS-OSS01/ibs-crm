@@ -17,6 +17,7 @@ import StockAdjustment from './pages/StockAdjustment.jsx'
 import ServiceSites from './pages/ServiceSites.jsx'
 import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
 import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
+import TeamAttendance from '../hr/pages/TeamAttendance.jsx'
 
 const MANAGER_ROLES = ['admin', 'sales_manager', 'sales_director', 'project_manager', 'service_manager', 'solution_manager']
 
@@ -44,6 +45,12 @@ const NAV_GROUPS = [
   ]},
   { label: 'Service Sites', items: [
     { label: 'Sites', icon: '📍', path: '/services/sites' },
+  ]},
+  { label: 'Team', items: [
+    // Reuses the HR module's own Team Attendance page — it already shows only the people who report to you
+    // (full company view is HR/admin only), so a service manager with no HR module access can still see and
+    // mark attendance for their own reporting team without being given the rest of HR.
+    { label: 'Team Attendance', icon: '🕒', path: '/services/team-attendance' },
   ]},
   { label: 'Tasks', items: [
     { label: 'My Tasks',     icon: '✅', path: '/services/my-tasks' },
@@ -133,6 +140,7 @@ export default function ServicesApp() {
           <Route path="/equipment"    element={<EquipmentMaster />} />
           <Route path="/locations"    element={<Locations />} />
           <Route path="/adjustment"   element={<StockAdjustment />} />
+          <Route path="/team-attendance" element={<TeamAttendance />} />
           <Route path="/my-tasks"     element={<ModuleMyTasks />} />
           <Route path="/task-tracker" element={<ModuleTaskTracker />} />
         </Routes>
