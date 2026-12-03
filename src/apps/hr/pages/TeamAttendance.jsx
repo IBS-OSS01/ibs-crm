@@ -23,16 +23,18 @@ const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 const geoKey = (geo) => geo ? `${Number(geo.lat).toFixed(4)},${Number(geo.lng).toFixed(4)}` : ''
 
-// Where a punch actually happened: the assigned site if within range, a readable place name (resolved via
-// reverse geocoding, raw coordinates while that's still loading) if the site has no geofence or the employee
-// has none assigned, or a flagged "too far" if they punched outside the allowed radius.
+// Where a punch actually happened: the assigned site if they were actually near it (even on an unrestricted
+// location — reverse geocoding can name the nearest shop/bank instead of the office itself, which reads as
+// wrong even though the punch was right there), a readable place name (resolved via reverse geocoding, raw
+// coordinates while that's still loading) once they're far from any assigned site, or a flagged "too far" if
+// the site DOES enforce its radius and they punched outside it.
 function locationText(r, which, geoLabels) {
   const geo = which === 'in' ? r?.punchInGeo : r?.punchOutGeo
   const status = which === 'in' ? r?.geoStatusIn : r?.geoStatusOut
   if (!geo) return { text: '—', flagged: false }
-  if (status === 'inside') return { text: `${r.locationName || 'assigned site'} (${geo.distanceM} m)`, flagged: false }
+  if (status === 'inside' || (status === 'unrestricted' && geo.inside)) return { text: `${r.locationName || 'assigned site'} (${geo.distanceM} m)`, flagged: false }
   const place = geoLabels[geoKey(geo)]
-  if (status === 'unrestricted') return { text: `📍 ${place || `${geo.lat}, ${geo.lng}`}`, flagged: false }
+  if (status === 'unrestricted') return { text: `📍 ${place || `${geo.lat}, ${geo.lng}`}${r.locationName ? ` (${geo.distanceM} m from ${r.locationName})` : ''}`, flagged: false }
   if (status === 'outside') return { text: `✗ ${geo.distanceM} m from ${r.locationName || 'site'}`, flagged: true }
   return { text: `📍 ${place || `${geo.lat ?? 'unknown'}, ${geo.lng ?? ''}`} (no site assigned)`, flagged: false }
 }
