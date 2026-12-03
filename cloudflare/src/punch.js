@@ -94,7 +94,18 @@ export async function punch(body, ctx, env, HttpError) {
 
   // today's record (made by a punch, or by hand earlier)
   const todayRow = (await env.DB.prepare("SELECT id, v, data FROM docs WHERE col = 'hr_attendance' AND json_extract(data,'$.employeeId') = ? AND json_extract(data,'$.date') = ? ORDER BY id LIMIT 1").bind(emp.id, clock.date).first())
-  const today = todayRow ? { id: todayRow.id, v: todayRow.v, ...parse(todayRow.data) } : null
+  let today = todayRow ? { id: todayRow.id, v: todayRow.v, ...parse(todayRow.data) } : null
+
+  // A night shift can straddle midnight: punched in before midnight, punching out (or just checking status)
+  // after the calendar date has already rolled over. If there is no record yet for today but yesterday's is
+  // still open (punched in, never punched out), that is the record this request belongs to — keep using it
+  // (same id/date) instead of treating the person as never having punched in.
+  if (!today) {
+    const prevDate = localClock(nowMs - 24 * 3600000, offset).date
+    const prevRow = await env.DB.prepare("SELECT id, v, data FROM docs WHERE col = 'hr_attendance' AND json_extract(data,'$.employeeId') = ? AND json_extract(data,'$.date') = ? ORDER BY id LIMIT 1").bind(emp.id, prevDate).first()
+    const prevOpen = prevRow ? { id: prevRow.id, v: prevRow.v, ...parse(prevRow.data) } : null
+    if (prevOpen?.punchIn && !prevOpen.punchOut) today = prevOpen
+  }
 
   // The shift this punch-in uses: whatever the employee picks (or today's, if already punched in),
   // falling back to the old single per-employee/location shift start for anyone not on the newer shift system.
