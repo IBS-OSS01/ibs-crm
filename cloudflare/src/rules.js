@@ -43,6 +43,7 @@ export const RULES = {
   hr_shift_definitions: { read: P, create: 'SM', update: 'SM', delete: 'SM' },   // per-site shift timings (G/A/B/C), set by the site/service manager
   inventory_item_audit: { read: A, create: P, update: false, delete: false },   // who changed what on an item master (name, rates, HSN…) and when; admin-only read, append-only
   company_settings: adminWrites,
+  quotations_pricing: adminWrites,     // Quotations > Pricing item catalog; admin adds/edits, everyone can view
   finance_accounts: adminWrites,
   finance_journal_entries: adminWrites,
   team_member_requests: { read: P, create: P, update: A, delete: A },
