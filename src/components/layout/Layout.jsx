@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { logoSrc } from '../../lib/brandLogo.js'
 import { useNavigate, Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -13,6 +13,7 @@ import SalesEngApp from '../../apps/saleseng/SalesEngApp.jsx'
 import PunchBar from '../attendance/PunchBar.jsx'
 import { APP_VERSION_LABEL } from '../../version'
 import { useBrand } from '../../lib/brand.js'
+import { watchForNewVersion } from '../../lib/versionCheck.js'
 
 export default function Layout() {
   const { user, userProfile, logout } = useAuth()
@@ -21,6 +22,8 @@ export default function Layout() {
   const location = useLocation()
   const [installPrompt, setInstallPrompt] = useState(window._pwaInstallPrompt || null)
   const [installed, setInstalled] = useState(false)
+  const [newVersion, setNewVersion] = useState(null)
+  const versionWatcher = useRef(null)
 
   useEffect(() => {
     const onReady = () => setInstallPrompt(window._pwaInstallPrompt)
@@ -30,6 +33,18 @@ export default function Layout() {
       window.removeEventListener('pwaInstallReady', onReady)
     }
   }, [])
+
+  // Checks once on load and then once a day for as long as the tab stays open — if a newer build has
+  // been deployed since this tab loaded, prompt to refresh instead of silently staying on stale code.
+  useEffect(() => {
+    versionWatcher.current = watchForNewVersion(setNewVersion)
+    return () => versionWatcher.current?.stop()
+  }, [])
+
+  const dismissNewVersion = () => {
+    versionWatcher.current?.dismiss(newVersion)
+    setNewVersion(null)
+  }
 
   const handleInstall = async () => {
     if (!installPrompt) return
@@ -54,6 +69,20 @@ export default function Layout() {
     } catch (err) { console.error(err) }
     window.location.reload()
   }
+
+  const updatePopup = newVersion && (
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4 bg-black/40">
+      <div className="bg-white rounded-2xl shadow-xl border border-slate-200/70 p-5 w-full max-w-sm">
+        <p className="text-2xl mb-2">🚀</p>
+        <h3 className="text-lg font-bold text-slate-900">A new version is ready</h3>
+        <p className="text-sm text-slate-500 mt-1 mb-4">You're on an older build of the app. Refresh now to get the latest features and fixes.</p>
+        <div className="flex justify-end gap-2">
+          <button onClick={dismissNewVersion} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Not now</button>
+          <button onClick={handleRefresh} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Refresh now</button>
+        </div>
+      </div>
+    </div>
+  )
 
   const modules = [
     { id: 'crm',      name: 'CRM',      icon: '📊', path: '/crm' },
@@ -168,6 +197,7 @@ export default function Layout() {
         <div className="fixed bottom-3 right-3 text-xs text-slate-400 bg-white px-2.5 py-1 rounded-xl shadow-card border border-slate-200/70">
           {APP_VERSION_LABEL}
         </div>
+        {updatePopup}
       </div>
     )
   }
@@ -219,6 +249,7 @@ export default function Layout() {
           <Route path="/saleseng/*"  element={<SalesEngApp />} />
         </Routes>
       </div>
+      {updatePopup}
     </div>
   )
 }
