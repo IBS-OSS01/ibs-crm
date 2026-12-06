@@ -11,13 +11,15 @@ import { UNITS } from '../components/ItemsEditor.jsx'
 import { Field } from '../components/formShared.jsx'
 import AttachmentPanel, { useAttachmentDraft } from '../components/AttachmentPanel.jsx'
 import { uploadAttachments } from '../utils/attachments.js'
+import { logItemEdit } from '../utils/itemAudit.js'
+import ItemHistory from '../components/ItemHistory.jsx'
 import { ReportShell, CompanyToggle, Badge, Empty, cardCls, btnPrimary, btnGhost, formInputCls, inputCls, useFinancePerms } from '../components/FinanceUI.jsx'
 
-const blank = { name: '', sku: '', unit: 'pcs', hsnCode: '', gstRate: 18, purchaseRate: '', saleRate: '', minStock: 0, valuationMethod: 'avg', description: '', openingDate: '', opening: {} }
+const blank = { name: '', make: '', sku: '', unit: 'pcs', hsnCode: '', gstRate: 18, purchaseRate: '', saleRate: '', minStock: 0, valuationMethod: 'avg', description: '', openingDate: '', opening: {} }
 
 export default function StockItems() {
   const { canWrite, isAdmin } = useFinancePerms()
-  const { user } = useAuth()
+  const { user, userProfile } = useAuth()
   const { raw, stock, loading, reload } = useFinanceData(['stockLevels', 'hsnCodes'])
   const [company, setCompany] = useState('UIPL')
   const [q, setQ] = useState('')
@@ -32,14 +34,14 @@ export default function StockItems() {
   const items = raw?.stockItems || []
   const warehouses = raw?.warehouses || []
   const sumByItem = useMemo(() => Object.fromEntries(stock.summary.filter(s => s.company === company).map(s => [s.itemId, s])), [stock, company])
-  const rows = useMemo(() => items.filter(i => !q || `${i.name || i.itemName} ${i.sku} ${i.hsnCode || ''}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (a.name || '').localeCompare(b.name || '')), [items, q])
+  const rows = useMemo(() => items.filter(i => !q || `${i.name || i.itemName} ${i.sku} ${i.hsnCode || ''} ${i.make || ''}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (a.name || '').localeCompare(b.name || '')), [items, q])
   const opts = raw?.companySettings?.UIPL?.stockOptions || {}
 
   const open = (it) => {
     setError(''); draft.reset()
     if (it === 'new') { setForm(blank); setEdit('new'); return }
     setForm({
-      name: it.name || it.itemName || '', sku: it.sku || '', unit: it.unit || 'pcs', hsnCode: it.hsnCode || '', gstRate: it.gstRate ?? 18, purchaseRate: it.purchaseRate ?? '', saleRate: it.saleRate ?? '',
+      name: it.name || it.itemName || '', make: it.make || '', sku: it.sku || '', unit: it.unit || 'pcs', hsnCode: it.hsnCode || '', gstRate: it.gstRate ?? 18, purchaseRate: it.purchaseRate ?? '', saleRate: it.saleRate ?? '',
       minStock: it.minStock ?? 0, valuationMethod: it.valuationMethod || 'avg', description: it.description || '', openingDate: it.openingDate || '',
       opening: Object.fromEntries(Object.entries(it.openingStock || {}).map(([k, v]) => [k, { qty: v.qty, rate: v.rate }])),
     })
@@ -56,14 +58,17 @@ export default function StockItems() {
     Object.entries(form.opening).forEach(([k, v]) => { if (num(v.qty)) openingStock[k] = { qty: num(v.qty), rate: num(v.rate) } })
     if (Object.keys(openingStock).length && !form.openingDate) return setError('Give the opening stock an as-on date (usually 1 April of your first financial year).')
     const payload = {
-      name: form.name.trim(), sku: form.sku.trim(), unit: form.unit, hsnCode: form.hsnCode.trim(), gstRate: num(form.gstRate), purchaseRate: num(form.purchaseRate), saleRate: num(form.saleRate),
+      name: form.name.trim(), make: form.make.trim(), sku: form.sku.trim(), unit: form.unit, hsnCode: form.hsnCode.trim(), gstRate: num(form.gstRate), purchaseRate: num(form.purchaseRate), saleRate: num(form.saleRate),
       minStock: num(form.minStock), valuationMethod: form.valuationMethod, description: form.description, openingStock, openingDate: form.openingDate || '',
     }
     setSaving(true)
     try {
       let itemId = edit.id
       if (edit === 'new') itemId = (await addDoc(collection(db, 'inventory_items'), { ...payload, createdBy: user?.uid || '', createdAt: new Date().toISOString() })).id
-      else await updateDoc(doc(db, 'inventory_items', edit.id), { ...payload, updatedBy: user?.uid || '', updatedAt: new Date().toISOString() })
+      else {
+        await updateDoc(doc(db, 'inventory_items', edit.id), { ...payload, updatedBy: user?.uid || '', updatedAt: new Date().toISOString() })
+        await logItemEdit(edit.id, edit, payload, { user, profile: userProfile }).catch(() => {})
+      }
       if (draft.pending.length) await uploadAttachments(draft.pending, { entityType: 'stock_item', entityId: itemId, company: '', user })
       draft.reset()
       invalidateFinanceCache(); reload(); setEdit(null)
@@ -128,7 +133,7 @@ export default function StockItems() {
             {rows.map(it => { const s = sumByItem[it.id]; return (
               <tr key={it.id} className="hover:bg-slate-50/60">
                 <td className="px-4 py-2.5 font-mono text-xs text-slate-500">{it.sku}</td>
-                <td className="px-4 py-2.5 font-medium text-slate-800">{it.name || it.itemName}{it.isService && <span className="ml-2"><Badge color="bg-purple-100 text-purple-700">service</Badge></span>}{!it.hsnCode && <span className="ml-2"><Badge color="bg-amber-100 text-amber-700">no HSN</Badge></span>}</td>
+                <td className="px-4 py-2.5 font-medium text-slate-800">{it.name || it.itemName}{it.make && <span className="ml-1.5 text-xs font-normal text-slate-400">({it.make})</span>}{it.isService && <span className="ml-2"><Badge color="bg-purple-100 text-purple-700">service</Badge></span>}{!it.hsnCode && <span className="ml-2"><Badge color="bg-amber-100 text-amber-700">no HSN</Badge></span>}<ItemHistory itemId={it.id} /></td>
                 <td className="px-4 py-2.5 font-mono text-xs">{it.hsnCode || '—'}</td>
                 <td className="px-4 py-2.5 text-right">{it.gstRate !== undefined && it.gstRate !== '' ? `${it.gstRate}%` : '—'}</td>
                 <td className="px-4 py-2.5 text-right">{it.purchaseRate ? fmtAmt(it.purchaseRate) : '—'}</td>
@@ -150,6 +155,7 @@ export default function StockItems() {
             {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">{error}</div>}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <Field label="Name *" className="col-span-2"><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={formInputCls} /></Field>
+              <Field label="Make"><input value={form.make} onChange={e => setForm(f => ({ ...f, make: e.target.value }))} list="make-master" className={formInputCls} placeholder="Manufacturer / brand" /></Field>
               <Field label="SKU *"><input value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))} className={formInputCls} /></Field>
               <Field label="Unit"><select value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))} className={formInputCls}>{[...new Set([...UNITS, form.unit])].map(u => <option key={u}>{u}</option>)}</select></Field>
               <Field label="HSN / SAC"><input value={form.hsnCode} onChange={e => setForm(f => ({ ...f, hsnCode: e.target.value }))} list="hsn-master" className={formInputCls} /></Field>
@@ -160,6 +166,7 @@ export default function StockItems() {
               <Field label="Valuation" className="col-span-2"><select value={form.valuationMethod} onChange={e => setForm(f => ({ ...f, valuationMethod: e.target.value }))} className={formInputCls}><option value="avg">Weighted average (moving)</option><option value="fifo">FIFO</option></select></Field>
             </div>
             <datalist id="hsn-master">{(raw?.hsnCodes || []).map(h => <option key={h.id} value={h.code}>{h.description}</option>)}</datalist>
+            <datalist id="make-master">{[...new Set(items.map(i => i.make).filter(Boolean))].sort().map(m => <option key={m} value={m} />)}</datalist>
             <div className="rounded-xl border border-slate-200 p-3 space-y-2">
               <div className="flex items-center justify-between"><p className="text-xs font-semibold text-slate-500 uppercase">Opening stock</p>
                 <label className="text-xs text-slate-500 flex items-center gap-2">As on <input type="date" value={form.openingDate} onChange={e => setForm(f => ({ ...f, openingDate: e.target.value }))} className="px-2 py-1 border border-slate-300 rounded-md text-sm" /></label></div>

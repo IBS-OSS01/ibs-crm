@@ -313,7 +313,7 @@ export default function Expenses() {
                 <td className="px-4 py-3 text-slate-800 font-medium">
                   <button type="button" onClick={() => setOpenRow(p => p === e.id ? '' : e.id)} className="hover:underline text-left">{e.description} {e.billRef ? <span className="text-slate-400 font-normal">· {e.billRef}</span> : ''}</button>
                 </td>
-                <td className="px-4 py-3 text-slate-500 text-xs">{e.payrollMonth || '—'}</td>
+                <td className="px-4 py-3 text-slate-500 text-xs">{e.reimbursedInMonth || e.payrollMonth || '—'}{e.reimbursedInMonth ? ' (rolled forward)' : ''}</td>
                 <td className="px-4 py-3 text-right font-semibold text-slate-800">
                   Rs.{(Number(e.amount) || 0).toLocaleString('en-IN')}
                 </td>

@@ -13,7 +13,7 @@ const OPEN = [
   'crm_customers', 'crm_contacts', 'crm_products', 'crm_orders', 'crm_deals', 'crm_sites', 'crm_tasks',
   'hr_employees', 'hr_attendance', 'hr_leaves', 'hr_salary_slips', 'hr_advances', 'hr_expenses', 'hr_overtime_claims', 'hr_profile_change_requests',
   'project_tasks', 'project_service_logs', 'projects', 'project_costs',
-  'finance_expenses', 'finance_payments', 'finance_payables', 'finance_vendors', 'finance_hsn_codes', 'finance_invoices', 'finance_bank_accounts',
+  'finance_expenses', 'finance_payments', 'finance_payables', 'finance_vendors', 'finance_hsn_codes', 'finance_invoices', 'finance_bank_accounts', 'finance_quotations',
   'finance_vouchers', 'finance_counters', 'finance_purchase_orders', 'finance_stock_journals', 'finance_tds_sections', 'finance_tds_challans',
   'finance_statutory_challans', 'finance_salary_payments', 'finance_fx_rates', 'finance_tds_returns', 'finance_gst_challans', 'finance_gstr2b_imports',
   'finance_bank_statement_lines', 'finance_bank_statement_files', 'finance_cost_centres', 'finance_budgets', 'finance_attachments',

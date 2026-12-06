@@ -7,8 +7,10 @@ import { makeSkuGenerator, parseImages } from '../utils/spareItems'
 import { MAX_IMAGES, prepareSpareImage, listSpareImages, saveSpareImages, deleteSpareImage, kb } from '../utils/spareImages'
 import { loadEquipment } from '../utils/equipmentMaster'
 import ItemPhotos from '../components/ItemPhotos'
+import { logItemEdit } from '../../finance/utils/itemAudit.js'
+import ItemHistory from '../../finance/components/ItemHistory.jsx'
 
-const EMPTY_FORM = { name: '', sku: '', specifications: '', make: '', equipmentName: '', unit: 'pcs', minStock: 0, imagesText: '', remarks: '', description: '' }
+const EMPTY_FORM = { name: '', sku: '', specifications: '', make: '', equipmentNames: [], unit: 'pcs', minStock: 0, imagesText: '', remarks: '', description: '' }
 
 export default function ItemsCatalog() {
   const { user, userProfile } = useAuth()
@@ -19,6 +21,7 @@ export default function ItemsCatalog() {
   const [search, setSearch] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [editingBefore, setEditingBefore] = useState(null)
   const [showImport, setShowImport] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
@@ -78,17 +81,20 @@ export default function ItemsCatalog() {
     setSaving(true)
     try {
       if (photoTotal() > MAX_IMAGES) { setError(`At most ${MAX_IMAGES} photos per item (uploaded photos and photo links together).`); setSaving(false); return }
-      const { imagesText, ...rest } = form
-      const eq = equipment.find(x => x.name === form.equipmentName)
+      const { imagesText, equipmentNames, ...rest } = form
+      const eqIds = equipmentNames.map(n => equipment.find(x => x.name === n)?.id || '').filter(Boolean)
       const payload = {
         ...rest, sku: form.sku.trim() || makeSkuGenerator(items)(), minStock: parseInt(form.minStock) || 0, images: parseImages(imagesText),
-        equipmentId: eq?.id || '', thumb: savedPics[0]?.thumb || newPics[0]?.thumb || '', imageCount: savedPics.length + newPics.length,
+        equipmentNames, equipmentIds: eqIds,
+        equipmentName: equipmentNames.join(', '), equipmentId: eqIds[0] || '',   // kept for older screens/search that only know one equipment per item
+        thumb: savedPics[0]?.thumb || newPics[0]?.thumb || '', imageCount: savedPics.length + newPics.length,
       }
       let savedId = editingId
       if (editingId) {
         await updateDoc(doc(db, 'inventory_items', editingId), {
           ...payload, updatedBy: user.uid, updatedAt: new Date().toISOString(),
         })
+        await logItemEdit(editingId, editingBefore, payload, { user, profile: userProfile }).catch(() => {})
         setItems(prev => prev.map(i => i.id === editingId ? { ...i, ...payload } : i)
           .sort((a, b) => (a.name || '').localeCompare(b.name || '')))
       } else {
@@ -102,6 +108,7 @@ export default function ItemsCatalog() {
       resetPhotos()
       setForm(EMPTY_FORM)
       setEditingId(null)
+      setEditingBefore(null)
       setShowForm(false)
       setError('')
     } catch (err) { setError('Error: ' + err.message) }
@@ -114,7 +121,7 @@ export default function ItemsCatalog() {
       sku: item.sku || '',
       specifications: item.specifications || '',
       make: item.make || '',
-      equipmentName: item.equipmentName || '',
+      equipmentNames: item.equipmentNames || (item.equipmentName ? [item.equipmentName] : []),
       imagesText: (item.images || []).join('\n'),
       remarks: item.remarks || '',
       unit: item.unit || 'pcs',
@@ -122,6 +129,7 @@ export default function ItemsCatalog() {
       description: item.description || '',
     })
     setEditingId(item.id)
+    setEditingBefore(item)
     setShowForm(true)
     resetPhotos()
     if (item.imageCount) listSpareImages(item.id).then(setSavedPics).catch(err => setPhotoMsg('Could not load the saved photos: ' + err.message))
@@ -154,8 +162,9 @@ export default function ItemsCatalog() {
     } catch (err) { alert('Error: ' + err.message) }
   }
 
+  const equipLabel = (i) => (i.equipmentNames && i.equipmentNames.length ? i.equipmentNames.join(', ') : i.equipmentName || '')
   const filtered = items.filter(i =>
-    !search || [i.name, i.sku, i.make, i.equipmentName, i.specifications].some(v => String(v || '').toLowerCase().includes(search.toLowerCase()))
+    !search || [i.name, i.sku, i.make, equipLabel(i), i.specifications].some(v => String(v || '').toLowerCase().includes(search.toLowerCase()))
   )
 
   if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">Loading catalog...</div>
@@ -217,14 +226,29 @@ export default function ItemsCatalog() {
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Equipment Name <span className="text-slate-400 font-normal">— from the Equipment Master</span></label>
-              <select value={form.equipmentName} onChange={e => setForm(p => ({ ...p, equipmentName: e.target.value }))}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="">— select equipment —</option>
-                {form.equipmentName && !equipment.some(x => x.name === form.equipmentName) && <option value={form.equipmentName}>{form.equipmentName} (not in master)</option>}
-                {equipment.map(x => <option key={x.id} value={x.name}>{x.name}{x.make ? ` · ${x.make}` : ''}</option>)}
-              </select>
-              {equipment.length === 0 && <p className="text-xs text-amber-600 mt-1">The Equipment Master is empty — add equipment under Inventory → Equipment Master.</p>}
+              <label className="block text-sm font-medium text-slate-700 mb-1">Equipment <span className="text-slate-400 font-normal">— this spare can fit more than one; tick all that use it</span></label>
+              <div className="w-full border border-slate-300 rounded-lg text-sm max-h-36 overflow-y-auto divide-y divide-slate-100">
+                {equipment.length === 0 && form.equipmentNames.length === 0 ? (
+                  <p className="px-3 py-2 text-xs text-amber-600">The Equipment Master is empty — add equipment under Inventory → Equipment Master.</p>
+                ) : (
+                  <>
+                    {equipment.map(x => (
+                      <label key={x.id} className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" checked={form.equipmentNames.includes(x.name)}
+                          onChange={e => setForm(p => ({ ...p, equipmentNames: e.target.checked ? [...p.equipmentNames, x.name] : p.equipmentNames.filter(n => n !== x.name) }))} />
+                        <span>{x.name}{x.make ? ` · ${x.make}` : ''}</span>
+                      </label>
+                    ))}
+                    {form.equipmentNames.filter(n => !equipment.some(x => x.name === n)).map(n => (
+                      <label key={n} className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" checked onChange={() => setForm(p => ({ ...p, equipmentNames: p.equipmentNames.filter(x => x !== n) }))} />
+                        <span>{n} <span className="text-slate-400">(not in master)</span></span>
+                      </label>
+                    ))}
+                  </>
+                )}
+              </div>
+              {form.equipmentNames.length > 0 && <p className="text-xs text-slate-500 mt-1">{form.equipmentNames.length} equipment selected</p>}
             </div>
             <div className="col-span-2">
               <label className="block text-sm font-medium text-slate-700 mb-1">Specifications and Models</label>
@@ -333,10 +357,10 @@ export default function ItemsCatalog() {
             <tbody className="divide-y divide-slate-100">
               {filtered.map(item => (
                 <tr key={item.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-800">{item.name || item.itemName}</td>
+                  <td className="px-4 py-3 font-medium text-slate-800">{item.name || item.itemName}<ItemHistory itemId={item.id} /></td>
                   <td className="px-4 py-3 text-slate-500 text-xs">{item.specifications || '—'}</td>
                   <td className="px-4 py-3 text-slate-600">{item.make || '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{item.equipmentName || '—'}</td>
+                  <td className="px-4 py-3 text-slate-600">{equipLabel(item) || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-600">{item.sku}</td>
                   <td className="px-4 py-3 text-slate-600">{item.unit || 'pcs'}</td>
                   <td className="px-4 py-3 text-slate-600">{item.minStock ?? 0}</td>

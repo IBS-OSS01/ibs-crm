@@ -1,6 +1,6 @@
 // Ledger statements: a Tally "Ledger Vouchers" view over derived GL lines.
 // Balances are signed debit-positive internally; the UI renders them as Dr/Cr.
-import { num, r2 } from './financeConstants.js'
+import { num, r2, fmtAmt } from './financeConstants.js'
 
 export const docKey = (l) => `${l.sourceType}:${l.sourceId}`
 
@@ -14,19 +14,25 @@ export function groupBySource(lines) {
   return m
 }
 
-// The "particulars" column in Tally shows the *other* side of each entry.
+// The "particulars" column in Tally shows the *other* side of each entry — with its own amount, so a
+// receipt split between bank and TDS (or any multi-account voucher) shows the actual breakup, not just
+// one counter-account's name standing in for the whole transaction.
 export function counterParticulars(line, groups) {
   const peers = groups.get(docKey(line)) || []
-  const names = []
+  const seen = new Set()
+  const parts = []
   peers.forEach(p => {
     if (p === line) return
     if (p.accountCode === line.accountCode && p.partyName === line.partyName) return
-    // Ignore tax / rounding noise when there is a more meaningful counter-account.
     const label = p.partyName || p.accountName
-    if (label && !names.includes(label)) names.push(label)
+    if (!label || seen.has(label)) return
+    // Pure rounding noise is still skipped — it carries no information worth showing.
+    if (/Rounding/i.test(label)) return
+    seen.add(label)
+    const amt = num(p.debit) || num(p.credit)
+    parts.push(amt > 0.004 ? `${label} ₹${fmtAmt(amt)}` : label)
   })
-  const significant = names.filter(n => !/GST|Rounding|TDS/i.test(n))
-  return (significant.length ? significant : names).slice(0, 3).join(', ') || line.description || ''
+  return parts.slice(0, 4).join(', ') || line.description || ''
 }
 
 // match(line) → boolean picks the lines that belong to this ledger.

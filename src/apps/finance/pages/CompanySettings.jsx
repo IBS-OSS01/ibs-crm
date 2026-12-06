@@ -7,12 +7,12 @@ import { COMPANY_DEFAULTS } from '../utils/companyDefaults.js'
 import { BRAND, resetBrandCache } from '../../../lib/brand.js'
 import { companyLabel } from '../../../lib/companyNames'
 
-const COMPANIES = ['UIPL']
+const COMPANIES = ['UIPL', 'Wayzim']
 const COMPANY_LABELS = { UIPL: companyLabel('UIPL'), Wayzim: companyLabel('Wayzim', { long: true }) }
 
 const EMPTY = {
   legalName: '', displayName: '', logoDataUrl: '', companyId: '', gstin: '', pan: '', tan: '', tdsPersonName: '', tdsPersonDesignation: '', booksLockedUpTo: '', state: '', stateCode: '',
-  address: '', city: '', pincode: '', phone: '', email: '', website: '',
+  address: '', city: '', pincode: '', country: '', phone: '', email: '', website: '',
   bankName: '', bankAccount: '', ifsc: '', bankBranch: '', bankBranchAddress: '', termsAndConditions: '',
 }
 
@@ -238,6 +238,7 @@ export default function CompanySettings() {
         <div className="col-span-2"><label className={lbl}>Street Address</label><input className={inp} value={form.address} onChange={f('address')} /></div>
         <div><label className={lbl}>City</label><input className={inp} value={form.city} onChange={f('city')} /></div>
         <div><label className={lbl}>Pincode</label><input className={inp} value={form.pincode} onChange={f('pincode')} /></div>
+        <div><label className={lbl}>Country</label><input className={inp} value={form.country} onChange={f('country')} placeholder="India" /></div>
         <div><label className={lbl}>Phone</label><input className={inp} value={form.phone} onChange={f('phone')} /></div>
         <div><label className={lbl}>Email</label><input className={inp} value={form.email} onChange={f('email')} /></div>
         <div className="col-span-2"><label className={lbl}>Website</label><input className={inp} value={form.website} onChange={f('website')} /></div>

@@ -27,7 +27,7 @@ const addrLines = (name, a, c, s, p, gstin) => [name, a, [c, s, p].filter(Boolea
 
 export const sellerBlock = (seller = {}, fallbackName = '') => ({
   name: seller.legalName || fallbackName || '',
-  lines: [seller.companyId ? `Company ID : ${seller.companyId}` : '', seller.address, [seller.city, seller.state, seller.pincode].filter(Boolean).join(' '), 'India',
+  lines: [seller.companyId ? `Company ID : ${seller.companyId}` : '', seller.address, [seller.city, seller.state, seller.pincode].filter(Boolean).join(' '), seller.country || 'India',
     seller.gstin ? `GSTIN ${seller.gstin}` : '', seller.phone, seller.email, seller.website].filter(Boolean),
 })
 

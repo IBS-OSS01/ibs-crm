@@ -19,6 +19,7 @@ export default function StockLevels() {
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [showImport, setShowImport] = useState(false)
+  const [tab, setTab] = useState('byItem')   // 'byItem' | 'bySite'
   const isManager = ['admin', 'service_manager', 'project_manager'].includes(userProfile?.role)
 
   useEffect(() => { fetchAll() }, [])
@@ -63,18 +64,57 @@ export default function StockLevels() {
     finally { setLoading(false) }
   }
 
-  const itemOf = (s) => items.find(i => s.sku && i.sku === s.sku)
   const warehouseName = (id) => warehouses.find(w => w.id === id)?.name || id || '—'
-  // computed ledger qty for this row's item at this row's warehouse; 0 when the item never appears in the ledger
-  // (e.g. nothing bought/sold against it yet) rather than falling back to the stale stored counter
-  const qtyOf = (s) => { const it = itemOf(s); if (!it) return s.qty ?? 0; return qtyByItem[it.id]?.warehouses?.[s.locationId] ?? 0 }
 
-  const filtered = stocks.filter(s => {
-    const matchWh = selectedWarehouse === 'all' || s.locationId === selectedWarehouse
-    const it = itemOf(s)
-    const matchSearch = !search || [s.itemName, s.sku, s.make || it?.make, s.equipmentName || it?.equipmentName, it?.specifications, it?.remarks].some(v => String(v || '').toLowerCase().includes(search.toLowerCase()))
+  // One row per item PER WAREHOUSE that actually has ledger quantity (purchases, sales, adjustments, transfers,
+  // consumption), not just the item's original "home" location — a transfer out of Central Warehouse, say, needs
+  // to show up at the warehouse it was transferred TO as well, even though no inventory_stocks catalog row was
+  // ever created there. Legacy inventory_stocks rows are kept too (in case one is now at zero after a full
+  // transfer out) so a location doesn't silently disappear from view.
+  const rows = React.useMemo(() => {
+    const out = []
+    for (const it of items) {
+      const whQty = qtyByItem[it.id]?.warehouses || {}
+      const whIds = new Set(Object.keys(whQty))
+      stocks.forEach(s => { if (s.sku && s.sku === it.sku) whIds.add(s.locationId) })
+      for (const whId of whIds) {
+        const qty = whQty[whId] ?? 0
+        const hasLegacyRow = stocks.some(s => s.sku === it.sku && s.locationId === whId)
+        if (qty === 0 && !hasLegacyRow) continue   // never stocked here and nothing in the ledger — skip the empty combo
+        out.push({ id: `${it.id}_${whId}`, item: it, locationId: whId, qty })
+      }
+    }
+    return out
+  }, [items, stocks, qtyByItem])
+
+  const filtered = rows.filter(r => {
+    const matchWh = selectedWarehouse === 'all' || r.locationId === selectedWarehouse
+    const it = r.item
+    const matchSearch = !search || [it.name, it.sku, it.make, it.equipmentName, it.specifications, it.remarks].some(v => String(v || '').toLowerCase().includes(search.toLowerCase()))
     return matchWh && matchSearch
   })
+
+  // Site-wise pivot: one row per item, one column per warehouse that has at least one nonzero
+  // or legacy balance anywhere, so you can compare the same item across every site at a glance.
+  const siteCols = React.useMemo(() => {
+    const ids = new Set()
+    rows.forEach(r => ids.add(r.locationId))
+    return warehouses.filter(w => ids.has(w.id)).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+  }, [rows, warehouses])
+
+  const siteRows = React.useMemo(() => {
+    return items
+      .map(it => {
+        const whQty = qtyByItem[it.id]?.warehouses || {}
+        const byWh = {}
+        siteCols.forEach(w => { byWh[w.id] = whQty[w.id] ?? 0 })
+        const total = Object.values(byWh).reduce((s, q) => s + q, 0)
+        const hasAny = rows.some(r => r.item.id === it.id)
+        return hasAny ? { item: it, byWh, total } : null
+      })
+      .filter(Boolean)
+      .filter(r => !search || [r.item.name, r.item.sku, r.item.make, r.item.equipmentName, r.item.specifications, r.item.remarks].some(v => String(v || '').toLowerCase().includes(search.toLowerCase())))
+  }, [items, qtyByItem, siteCols, rows, search])
 
   if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">Loading stock levels...</div>
 
@@ -82,8 +122,8 @@ export default function StockLevels() {
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Stock Levels</h2>
-          <p className="text-slate-500 text-sm">{filtered.length} items</p>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Inventory master</h2>
+          <p className="text-slate-500 text-sm">{tab === 'byItem' ? `${filtered.length} items` : `${siteRows.length} items across ${siteCols.length} sites`}</p>
         </div>
         {isManager && (
           <button onClick={() => setShowImport(true)}
@@ -91,6 +131,15 @@ export default function StockLevels() {
             ⬆ Bulk Upload Stock
           </button>
         )}
+      </div>
+
+      <div className="flex gap-1 border-b border-slate-200">
+        {[['byItem', 'By Item'], ['bySite', 'Site-wise Stock']].map(([v, label]) => (
+          <button key={v} onClick={() => setTab(v)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition ${tab === v ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+            {label}
+          </button>
+        ))}
       </div>
 
       {showImport && (
@@ -112,18 +161,56 @@ export default function StockLevels() {
           onChange={e => setSearch(e.target.value)}
           className="px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64"
         />
-        <select
-          value={selectedWarehouse}
-          onChange={e => setSelectedWarehouse(e.target.value)}
-          className="px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="all">All Locations</option>
-          {warehouses.map(wh => (
-            <option key={wh.id} value={wh.id}>{wh.name || wh.id}</option>
-          ))}
-        </select>
+        {tab === 'byItem' && (
+          <select
+            value={selectedWarehouse}
+            onChange={e => setSelectedWarehouse(e.target.value)}
+            className="px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="all">All Locations</option>
+            {warehouses.map(wh => (
+              <option key={wh.id} value={wh.id}>{wh.name || wh.id}</option>
+            ))}
+          </select>
+        )}
       </div>
 
+      {tab === 'bySite' ? (
+        <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 overflow-auto">
+          {siteRows.length === 0 ? (
+            <div className="p-12 text-center text-slate-400">
+              <p className="text-4xl mb-3">🏭</p>
+              <p>No stock records found</p>
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50/80 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3 text-left text-slate-600 font-medium sticky left-0 bg-slate-50/80">Item</th>
+                  <th className="px-4 py-3 text-left text-slate-600 font-medium">Code</th>
+                  {siteCols.map(w => (
+                    <th key={w.id} className="px-4 py-3 text-right text-slate-600 font-medium whitespace-nowrap">{w.name || w.id}</th>
+                  ))}
+                  <th className="px-4 py-3 text-right text-slate-600 font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {siteRows.map(r => (
+                  <tr key={r.item.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-medium text-slate-800 sticky left-0 bg-white">{r.item.name || '—'}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{r.item.sku || '—'}</td>
+                    {siteCols.map(w => {
+                      const q = r.byWh[w.id] ?? 0
+                      return <td key={w.id} className={`px-4 py-3 text-right font-medium ${q < 0 ? 'text-red-600' : q === 0 ? 'text-slate-300' : 'text-slate-700'}`}>{q}</td>
+                    })}
+                    <td className={`px-4 py-3 text-right font-bold ${r.total < 0 ? 'text-red-600' : 'text-slate-800'}`}>{r.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ) : (
       <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
@@ -148,28 +235,31 @@ export default function StockLevels() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map(s => (
-                <tr key={s.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3"><ItemPhotos item={itemOf(s)} /></td>
-                  <td className="px-4 py-3 font-medium text-slate-800">{s.itemName || '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{s.make || itemOf(s)?.make || '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{s.equipmentName || itemOf(s)?.equipmentName || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600">{s.sku || '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{warehouseName(s.locationId)}</td>
-                  <td className="px-4 py-3 font-bold text-slate-800">{qtyOf(s)}</td>
-                  <td className="px-4 py-3 text-slate-500">{s.minStock ?? '—'}</td>
+              {filtered.map(r => (
+                <tr key={r.id} className={`hover:bg-slate-50 ${r.qty < 0 ? 'bg-red-50/60' : ''}`}>
+                  <td className="px-4 py-3"><ItemPhotos item={r.item} /></td>
+                  <td className="px-4 py-3 font-medium text-slate-800">{r.item.name || '—'}</td>
+                  <td className="px-4 py-3 text-slate-600">{r.item.make || '—'}</td>
+                  <td className="px-4 py-3 text-slate-600">{r.item.equipmentName || '—'}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-600">{r.item.sku || '—'}</td>
+                  <td className="px-4 py-3 text-slate-600">{warehouseName(r.locationId)}</td>
+                  <td className={`px-4 py-3 font-bold ${r.qty < 0 ? 'text-red-600' : 'text-slate-800'}`}>{r.qty}</td>
+                  <td className="px-4 py-3 text-slate-500">{r.item.minStock ?? '—'}</td>
                   <td className="px-4 py-3">
-                    {s.minStock && qtyOf(s) < s.minStock
+                    {r.qty < 0
+                      ? <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-lg text-xs font-bold">NEGATIVE</span>
+                      : r.item.minStock && r.qty < r.item.minStock
                       ? <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-lg text-xs font-bold">LOW STOCK</span>
                       : <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-lg text-xs font-bold">OK</span>}
                   </td>
-                  <td className="px-4 py-3 text-slate-500 text-xs">{itemOf(s)?.remarks || itemOf(s)?.description || '—'}</td>
+                  <td className="px-4 py-3 text-slate-500 text-xs">{r.item.remarks || r.item.description || '—'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
+      )}
     </div>
   )
 }

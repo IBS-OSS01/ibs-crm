@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { doc, updateDoc } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
+import AttachmentPanel from '../../finance/components/AttachmentPanel.jsx'
 
 export const ACTIVITY_TYPES = [
   { id: 'call',          label: 'Call',          icon: '📞', color: 'bg-blue-100 text-blue-700' },
@@ -43,6 +44,13 @@ const typeObj = (id) => ACTIVITY_TYPES.find(t => t.id === id) || ACTIVITY_TYPES[
 
 export default function ActivityFeedModal({ deal, onClose, onDealUpdate }) {
   const { user, userProfile } = useAuth()
+  const role = userProfile?.role || ''
+  const canRestrict = role === 'admin' || role === 'sales_director'
+  const toggleRestricted = async () => {
+    const restricted = !deal.restricted
+    try { await updateDoc(doc(db, 'crm_deals', deal.id), { restricted, updatedAt: new Date().toISOString() }); onDealUpdate({ ...deal, restricted }) }
+    catch (err) { setError('Error: ' + err.message) }
+  }
   const [form, setForm]       = useState({ ...emptyForm })
   const [saving, setSaving]   = useState(false)
   const [error, setError]     = useState('')
@@ -140,6 +148,20 @@ export default function ActivityFeedModal({ deal, onClose, onDealUpdate }) {
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto">
+
+          {canRestrict && (
+            <div className="px-4 pt-3">
+              <label className="flex items-center gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
+                <input type="checkbox" checked={!!deal.restricted} onChange={toggleRestricted} />
+                🔒 Restrict visibility — only the assigned salesperson, Sales Director and Admin can see this opportunity in the pipeline
+              </label>
+            </div>
+          )}
+
+          {/* ── Attachments (quotes, commercial offers, etc.) ── */}
+          <div className="p-4 border-b border-slate-200">
+            <AttachmentPanel entityType="crm_deal" entityId={deal.id} editable company={deal.company || 'UIPL'} label="Attachments" hint="Commercial offers, quotations and other deal documents." />
+          </div>
 
           {/* ── Add activity form ── */}
           <div className="p-4 bg-slate-50 border-b border-slate-200">

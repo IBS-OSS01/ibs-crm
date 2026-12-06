@@ -25,7 +25,12 @@ export default function EquipmentMaster() {
       try {
         const [eq, itemSnap] = await Promise.all([loadEquipment(), getDocs(collection(db, 'inventory_items'))])
         const counts = {}
-        itemSnap.forEach(d => { const k = eqKey(d.data().equipmentName); if (k) counts[k] = (counts[k] || 0) + 1 })
+        itemSnap.forEach(d => {
+          const data = d.data()
+          const names = data.equipmentNames && data.equipmentNames.length ? data.equipmentNames : (data.equipmentName ? [data.equipmentName] : [])
+          const seen = new Set()
+          for (const n of names) { const k = eqKey(n); if (k && !seen.has(k)) { seen.add(k); counts[k] = (counts[k] || 0) + 1 } }
+        })
         setList(eq); setUsed(counts)
       } catch (e) { setError('Could not load the equipment list: ' + e.message) }
       finally { setLoading(false) }

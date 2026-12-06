@@ -10,6 +10,7 @@ import MeApp from '../../apps/me/MeApp.jsx'
 import ProjectsApp from '../../apps/projects/ProjectsApp.jsx'
 import FinanceApp from '../../apps/finance/FinanceApp.jsx'
 import SalesEngApp from '../../apps/saleseng/SalesEngApp.jsx'
+import QuotationsApp from '../../apps/quotations/QuotationsApp.jsx'
 import PunchBar from '../attendance/PunchBar.jsx'
 import { APP_VERSION_LABEL } from '../../version'
 import { useBrand } from '../../lib/brand.js'
@@ -91,6 +92,7 @@ export default function Layout() {
     { id: 'hr',       name: 'HR',       icon: '👥', path: '/hr' },
     { id: 'projects', name: 'Projects', icon: '📁', path: '/projects' },
     { id: 'finance',  name: 'Finance',  icon: '💰', path: '/finance' },
+    { id: 'quotations', name: 'Quotations', icon: '📝', path: '/quotations' },
     { id: 'saleseng', name: 'Sales Eng', icon: '⚙️', path: '/saleseng' },
     { id: 'admin',    name: 'Admin',    icon: '⚙️', path: '/admin' },
   ]
@@ -246,6 +248,7 @@ export default function Layout() {
           <Route path="/hr/*"       element={<HRApp />} />
           <Route path="/projects/*" element={<ProjectsApp />} />
           <Route path="/finance/*"  element={<FinanceApp />} />
+          <Route path="/quotations/*" element={<QuotationsApp />} />
           <Route path="/saleseng/*"  element={<SalesEngApp />} />
         </Routes>
       </div>

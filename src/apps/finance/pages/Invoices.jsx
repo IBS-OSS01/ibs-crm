@@ -14,7 +14,7 @@ const INVOICE_TYPES = [
 const TABS = [
   { key: 'invoices', label: 'Sales invoices', type: 'TI', match: i => !['SO', 'PI'].includes(i.invoiceType), blurb: 'Tax invoices — these post to the books' },
   { key: 'orders', label: 'Sales orders', type: 'SO', match: i => i.invoiceType === 'SO', blurb: 'Orders received from customers — no accounting entry until you convert one to an invoice' },
-  { key: 'proforma', label: 'Pro-forma', type: 'PI', match: i => i.invoiceType === 'PI', blurb: 'Pro-forma invoices — advance / quotation documents, not booked' },
+  { key: 'proforma', label: 'Pro-forma', type: 'PI', match: i => i.invoiceType === 'PI', blurb: 'Pro-forma invoices — advance documents, not booked. See the Quotations module for customer-facing quotes.' },
   { key: 'creditnotes', label: 'Credit notes', type: 'CN', match: () => false, blurb: 'Credit notes — sales returns and post-sale discounts; each reduces the invoice it refers to' },
 ]
 const TERMS_OPTS = ['Due on Receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60']
@@ -25,6 +25,7 @@ import { convertTotals, fmtFc, symbolOf } from '../utils/fx.js'
 import { useFx, CurrencyBar } from '../components/formShared.jsx'
 import PayStatus from '../components/PayStatus.jsx'
 import SearchSelect from '../components/SearchSelect.jsx'
+import StockItemPicker from '../components/StockItemPicker.jsx'
 import { cloneInvoiceItems } from '../utils/cloneDoc.js'
 import ConvertOrderModal from '../components/ConvertOrderModal.jsx'
 import { orderProgress, applyInvoicing, invoiceFromOrder, closeOrderItems, ORDER_STATE_LABEL } from '../utils/salesOrders.js'
@@ -312,14 +313,14 @@ export default function Invoices() {
     if (found) updateItem(idx, 'gstRate', found.gstRate)
   }
 
-  const pickStockItem = (idx, id) => {
-    const st = stockItems.find(x => x.id === id)
+  const applyStockItem = (idx, st) => {
     if (!st) { setItems(prev => prev.map((it, i) => i === idx ? { ...it, stockItemId: '', sku: '' } : it)); return }
     setItems(prev => prev.map((it, i) => i === idx ? {
       ...it, stockItemId: st.id, sku: st.sku || '', description: st.name || it.description, unit: st.unit || it.unit,
       hsnCode: st.hsnCode || it.hsnCode, gstRate: st.gstRate !== undefined && st.gstRate !== '' ? st.gstRate : it.gstRate, rate: it.rate || st.saleRate || '',
     } : it))
   }
+  const pickStockItem = (idx, id) => applyStockItem(idx, stockItems.find(x => x.id === id))
 
   const updateItem = (idx, field, val) =>
     setItems(prev => prev.map((it, i) => i === idx ? { ...it, [field]: val } : it))
@@ -547,6 +548,16 @@ export default function Invoices() {
 
         {/* customer and where the supply is */}
         <div className="bg-slate-50 border-y border-slate-200 px-6 py-5 space-y-4">
+          <FRow label="Company" req>
+            {editingId ? (
+              <div className="max-w-sm px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700">{seller.legalName || form.company}</div>
+            ) : (
+              <select className={`${inp} max-w-sm`} value={form.company} onChange={e => setForm(p => ({ ...p, company: e.target.value, posState: '', posStateCode: '' }))}>
+                <option value="UIPL">{sellers.UIPL?.legalName || 'UIPL'}</option>
+                <option value="Wayzim">{sellers.Wayzim?.legalName || 'Wayzim'}</option>
+              </select>
+            )}
+          </FRow>
           <FRow label="Customer Name" req>
             <div className="flex gap-2 max-w-xl">
               <div className="flex-1"><SearchSelect className={inp} value={form.customerId} onChange={handleCustomerChange} placeholder="Select or add a customer" options={customers.map(c => ({ value: c.id, label: c.shopName }))} /></div>
@@ -652,8 +663,9 @@ export default function Invoices() {
                   return (
                     <tr key={idx} className="border-t border-slate-100 align-top">
                       <td className="px-3 py-3 space-y-1.5">
-                        {stockItems.length > 0 && (
-                          <select className={`${inp} text-xs text-slate-500`} value={it.stockItemId || ''} onChange={e => pickStockItem(idx, e.target.value)}><option value="">Type or click to select an item</option>{stockItems.map(x => <option key={x.id} value={x.id}>{x.sku ? `${x.sku} · ` : ''}{x.name}</option>)}</select>)}
+                        <StockItemPicker stockItems={stockItems} value={it.stockItemId || ''}
+                          onPick={id => pickStockItem(idx, id)} onClear={() => applyStockItem(idx, null)}
+                          onCreated={st => applyStockItem(idx, st)} className={`${inp} text-xs text-slate-500`} />
                         <textarea
                           className={`${inp} min-h-[36px] resize-none overflow-hidden`}
                           rows={1}

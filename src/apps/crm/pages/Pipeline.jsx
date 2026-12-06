@@ -570,6 +570,8 @@ export default function Pipeline() {
         const ids = d.assignedUserIds || (d.assignedToId ? [d.assignedToId] : [])
         // Explicit assignment always wins — user sees any deal they're personally assigned to
         if (ids.includes(uid)) return true
+        // A restricted deal is hidden from every wide viewer except sales_director (admin is handled above)
+        if (d.restricted) return role === 'sales_director'
         // Wide viewers (solution_manager, sales_director) see all deals of all companies
         if (isWideViewer) return true
         // All other non-admin roles: only explicitly assigned deals (both UIPL and Wayzim)
@@ -1260,6 +1262,8 @@ export default function Pipeline() {
               if (!isAdmin) {
                 const ids = d.assignedUserIds || (d.assignedToId ? [d.assignedToId] : [])
                 if (ids.includes(uid)) return true
+                // A restricted deal is hidden from every wide viewer except sales_director (admin is handled above)
+                if (d.restricted) return role === 'sales_director'
                 if (isWideViewer) return true
                 return false
               }
@@ -1287,15 +1291,7 @@ export default function Pipeline() {
                     <p className="text-sm font-medium text-slate-800 leading-snug">{d.title}</p>
                     {canEdit && <button onClick={() => handleDelete(d)} className="text-slate-300 hover:text-red-500 text-xs flex-shrink-0">✕</button>}
                   </div>
-                  {d.customerName && (
-                    <p className="text-xs text-slate-500 mt-1">
-                      {d.endCustomerName
-                        ? <><span className="text-slate-400">via </span>{d.customerName} <span className="text-slate-400">→</span> {d.endCustomerName}</>
-                        : d.customerName}
-                      {d.siteName ? ` · 📍 ${d.siteName}` : ''}
-                    </p>
-                  )}
-                  {d.warehouseName && <p className="text-xs text-slate-400">🏭 {d.warehouseName}</p>}
+                  {/* The title already names the customer, site and product (team convention) — don't repeat them below */}
                   {isTender && (() => {
                     const badge = endDateBadge(d)
                     const tone = { overdue: 'bg-red-100 text-red-700 font-bold', warn: 'bg-amber-100 text-amber-700 font-semibold', ok: 'bg-slate-100 text-slate-500' }
@@ -1420,20 +1416,7 @@ export default function Pipeline() {
                     )
                   })()}
 
-                  {/* Products */}
-                  {(d.products || []).length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {(d.products || []).slice(0, 4).map(p => (
-                        <span key={p} className="text-xs px-1.5 py-0.5 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 font-medium">{p}</span>
-                      ))}
-                      {(d.products || []).length > 4 && (
-                        <span className="text-xs px-1.5 py-0.5 rounded-lg bg-slate-100 text-slate-500">+{d.products.length - 4}</span>
-                      )}
-                    </div>
-                  )}
-                  {d.throughputPPH && (
-                    <div className="text-xs text-teal-600 mt-0.5">⚡ {Number(d.throughputPPH).toLocaleString()} PPH</div>
-                  )}
+                  {/* Products and throughput are already named in the title — not repeated here */}
 
                   {/* ── Competitors / Competition section ── */}
                   <div className="mt-2 pt-2 border-t border-slate-100">

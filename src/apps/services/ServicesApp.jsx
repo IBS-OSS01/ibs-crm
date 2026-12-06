@@ -15,11 +15,7 @@ import EquipmentMaster from './pages/EquipmentMaster.jsx'
 import Locations from './pages/Locations.jsx'
 import StockAdjustment from './pages/StockAdjustment.jsx'
 import ServiceSites from './pages/ServiceSites.jsx'
-import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
-import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 import TeamAttendance from '../hr/pages/TeamAttendance.jsx'
-
-const MANAGER_ROLES = ['admin', 'sales_manager', 'sales_director', 'project_manager', 'service_manager', 'solution_manager']
 
 // HR-style horizontal tab navigation (group tabs on top, that group's pages on a second row) — the same
 // treatment already used by the HR module, which wraps cleanly on a phone instead of needing a hamburger
@@ -29,7 +25,7 @@ const NAV_GROUPS = [
     { label: 'Dashboard', icon: '📊', path: '/services', exact: true },
   ]},
   { label: 'Inventory', items: [
-    { label: 'Stock Levels',     icon: '📦', path: '/services/stock-levels' },
+    { label: 'Inventory master', icon: '📦', path: '/services/stock-levels' },
     { label: 'Items Catalog',    icon: '🗂️', path: '/services/items' },
     { label: 'Equipment Master', icon: '⚙️', path: '/services/equipment' },
     { label: 'Warehouses',       icon: '🏭', path: '/services/locations' },
@@ -50,10 +46,6 @@ const NAV_GROUPS = [
     // (full company view is HR/admin only), so a service manager with no HR module access can still see and
     // mark attendance for their own reporting team without being given the rest of HR.
     { label: 'Team Attendance', icon: '🕒', path: '/services/team-attendance' },
-  ]},
-  { label: 'Tasks', items: [
-    { label: 'My Tasks',     icon: '✅', path: '/services/my-tasks' },
-    { label: 'Task Tracker', icon: '📊', path: '/services/task-tracker', roles: MANAGER_ROLES },
   ]},
 ]
 
@@ -117,8 +109,6 @@ export default function ServicesApp() {
           <Route path="/locations"    element={<Locations />} />
           <Route path="/adjustment"   element={<StockAdjustment />} />
           <Route path="/team-attendance" element={<TeamAttendance />} />
-          <Route path="/my-tasks"     element={<ModuleMyTasks />} />
-          <Route path="/task-tracker" element={<ModuleTaskTracker />} />
         </Routes>
       </main>
     </div>
