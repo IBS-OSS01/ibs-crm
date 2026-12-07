@@ -35,6 +35,8 @@ import Overtime from './pages/Overtime.jsx'
 import Performance from './pages/Performance.jsx'
 import Bulletins from './pages/Bulletins.jsx'
 import Helpdesk from './pages/Helpdesk.jsx'
+import Assets from './pages/Assets.jsx'
+import Letters from './pages/Letters.jsx'
 import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
 import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 
@@ -64,6 +66,7 @@ export default function HRApp() {
     { label: '📜 Statutory', items: [t('PF / ESIC', '/hr/statutory'), t('Income Tax Slabs', '/hr/tax-slabs')] },
     { label: '🎯 Performance', items: [t('Performance', '/hr/performance')] },
     { label: '📣 Engagement', items: [t('Bulletins', '/hr/bulletins'), t('Helpdesk', '/hr/helpdesk')] },
+    { label: '📁 Assets & Docs', items: [t('Asset Register', '/hr/assets'), t('Document Library', '/hr/letters')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
     ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), t('Retention', '/hr/retention'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
   ]
@@ -127,6 +130,8 @@ export default function HRApp() {
           <Route path="/performance"      element={<Performance />} />
           <Route path="/bulletins"        element={<Bulletins />} />
           <Route path="/helpdesk"         element={<Helpdesk />} />
+          <Route path="/assets"           element={<Assets />} />
+          <Route path="/letters"          element={<Letters />} />
           <Route path="/my-tasks"         element={<ModuleMyTasks />} />
           <Route path="/task-tracker"     element={<ModuleTaskTracker />} />
         </Routes>
