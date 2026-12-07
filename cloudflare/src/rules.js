@@ -26,6 +26,9 @@ export const RULES = {
   crm_targets: adminWrites,
   hr_salary_revisions: adminWrites,
   hr_goals: open, hr_reviews: open,            // My Space > Performance (goals set by employee/manager, review ratings)
+  hr_appraisal_cycles: { read: P, create: 'H', update: 'H', delete: 'H' },  // appraisal periods (HR > Performance)
+  hr_appraisals: open,                          // one record per employee per cycle; self-rating + manager rating
+  hr_feedback_requests: open,                   // 360 peer-feedback requests tied to an appraisal
   hr_audit_log: { read: A, create: false, update: false, delete: false },   // written only by the Worker itself (hrprivacy.js)
   hr_consents: { read: P, create: P, update: false, delete: false },      // DPDP notice acceptances; append-only, row-level privacy in hrprivacy.js
   hr_dsr: { read: P, create: P, update: P, delete: false },               // DPDP data-principal requests (access / correction / erasure / grievance); only HR may update

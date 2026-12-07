@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
-import { collection, getDocs, getDoc, addDoc, updateDoc, doc, query, where } from '../../lib/cachedFirestore'
+import { collection, getDocs, getDoc, addDoc, updateDoc, setDoc, doc, query, where } from '../../lib/cachedFirestore'
 import { db } from '../../lib/firebase-config'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { computeStatutory, mergeStatutory } from '../hr/utils/statutory.js'
@@ -11,6 +11,7 @@ import { payrollMonthFor, monthLabel } from '../hr/utils/expenseCutoff.js'
 import AttachmentPanel, { useAttachmentDraft } from '../finance/components/AttachmentPanel.jsx'
 import { uploadAttachments } from '../finance/utils/attachments.js'
 import { getPendingRequest, submitChangeRequest } from '../hr/utils/profileChangeRequests.js'
+import { RATINGS, RATING_LABEL, stars } from '../hr/utils/performance.js'
 import { validateProfile } from '../hr/pages/EmployeeProfile.jsx'
 import ProjectPicker from '../../components/ProjectPicker.jsx'
 
@@ -90,7 +91,7 @@ function MeLinked({ emp, setEmp, manager, user, allEmp }) {
         {tab === 'attendance' && <AttendanceTab emp={emp} />}
         {tab === 'expenses' && <ExpensesTab emp={emp} user={user} reports={reports} />}
         {tab === 'payslips' && <Payslips emp={emp} />}
-        {tab === 'performance' && <Performance emp={emp} user={user} manager={manager} />}
+        {tab === 'performance' && <Performance emp={emp} user={user} manager={manager} allEmp={allEmp} />}
         {tab === 'privacy' && <MyPrivacy emp={emp} c={c} />}
       </div>
     </div>
@@ -603,14 +604,32 @@ function Payslips({ emp }) {
   )
 }
 
-function Performance({ emp, user, manager }) {
-  const [goals, setGoals] = useState([]); const [reviews, setReviews] = useState([]); const [err, setErr] = useState('')
+function Performance({ emp, user, manager, allEmp }) {
+  const [goals, setGoals] = useState([]); const [err, setErr] = useState('')
   const [title, setTitle] = useState(''); const [due, setDue] = useState('')
+  const [cycles, setCycles] = useState([])
+  const [myAppraisals, setMyAppraisals] = useState([])
+  const [inbox, setInbox] = useState([])
+  const [selfForm, setSelfForm] = useState({ rating: 0, comments: '' })
+  const [askPeerId, setAskPeerId] = useState('')
+  const [busy, setBusy] = useState('')
+
   const load = useCallback(async () => {
-    try { setGoals((await rowsFor('hr_goals', emp.id)).sort((a, b) => String(a.due || '').localeCompare(String(b.due || '')))); setReviews((await rowsFor('hr_reviews', emp.id)).sort((a, b) => String(b.period).localeCompare(String(a.period)))); setErr('') }
-    catch (e) { setErr('Performance data is not available yet (the server update for goals and reviews is pending).') }
-  }, [emp.id])
+    try {
+      setGoals((await rowsFor('hr_goals', emp.id)).sort((a, b) => String(a.due || '').localeCompare(String(b.due || ''))))
+      const cySnap = await getDocs(collection(db, 'hr_appraisal_cycles'))
+      const cys = []; cySnap.forEach(d => cys.push({ id: d.id, ...d.data() }))
+      cys.sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')))
+      setCycles(cys)
+      setMyAppraisals((await rowsFor('hr_appraisals', emp.id)).sort((a, b) => String(b.cycleId || '').localeCompare(String(a.cycleId || ''))))
+      const fbSnap = await getDocs(query(collection(db, 'hr_feedback_requests'), where('peerUserId', '==', user.uid)))
+      const fb = []; fbSnap.forEach(d => { const x = { id: d.id, ...d.data() }; if (x.status === 'pending') fb.push(x) })
+      setInbox(fb)
+      setErr('')
+    } catch (e) { setErr('Performance data is not available yet (the server update for appraisals is pending).') }
+  }, [emp.id, user.uid])
   useEffect(() => { load() }, [load])
+
   const add = async e => {
     e.preventDefault(); if (!title.trim()) return
     try { await addDoc(collection(db, 'hr_goals'), { employeeId: emp.id, employeeName: emp.name, title: title.trim(), due, progress: 0, status: 'open', createdBy: user.uid, createdAt: new Date().toISOString() }); setTitle(''); setDue(''); load() } catch (x) { setErr(x.message) }
@@ -618,6 +637,42 @@ function Performance({ emp, user, manager }) {
   const setProgress = async (g, progress) => {
     try { await updateDoc(doc(db, 'hr_goals', g.id), { progress, status: progress >= 100 ? 'done' : 'open' }); load() } catch (x) { setErr(x.message) }
   }
+
+  const activeCycle = cycles.find(c => c.status === 'open')
+  const myActiveAppraisal = activeCycle ? myAppraisals.find(a => a.cycleId === activeCycle.id) : null
+
+  const submitSelf = async e => {
+    e.preventDefault()
+    if (!selfForm.rating) { setErr('Pick a rating.'); return }
+    setBusy('self'); setErr('')
+    try {
+      const id = `${activeCycle.id}_${emp.id}`
+      const payload = { ...(myActiveAppraisal || {}), cycleId: activeCycle.id, cycleName: activeCycle.name, employeeId: emp.id, employeeName: emp.name, selfRating: selfForm.rating, selfComments: selfForm.comments.trim(), selfSubmittedAt: new Date().toISOString() }
+      await setDoc(doc(db, 'hr_appraisals', id), payload, { merge: true })
+      await load()
+    } catch (x) { setErr(x.message) } finally { setBusy('') }
+  }
+
+  const askForFeedback = async () => {
+    if (!askPeerId || !activeCycle) return
+    const peer = (allEmp || []).find(x => x.id === askPeerId)
+    if (!peer?.userId) { setErr('That colleague has no login linked yet — ask HR to link their account first.'); return }
+    setBusy('ask'); setErr('')
+    try {
+      await addDoc(collection(db, 'hr_feedback_requests'), { cycleId: activeCycle.id, cycleName: activeCycle.name, employeeId: emp.id, employeeName: emp.name, peerUserId: peer.userId, peerName: peer.name || '', status: 'pending', requestedBy: user.uid, requestedAt: new Date().toISOString() })
+      setAskPeerId('')
+    } catch (x) { setErr(x.message) } finally { setBusy('') }
+  }
+
+  const respondToRequest = async (req, rating, comments) => {
+    try {
+      await updateDoc(doc(db, 'hr_feedback_requests', req.id), { status: 'submitted', rating, comments: comments.trim(), submittedAt: new Date().toISOString() })
+      setInbox(prev => prev.filter(r => r.id !== req.id))
+    } catch (x) { setErr(x.message) }
+  }
+
+  const pastAppraisals = myAppraisals.filter(a => a.managerRating)
+
   return (<>
     {err && <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">{err}</div>}
     <div className={card}>
@@ -633,14 +688,75 @@ function Performance({ emp, user, manager }) {
           <div className="flex items-center gap-3 mt-2"><input type="range" min="0" max="100" step="10" value={g.progress || 0} onChange={e => setProgress(g, Number(e.target.value))} className="flex-1" /><span className="text-xs w-10 text-right">{g.progress || 0}%</span></div>
         </div>))}
     </div>
+
     <div className={card}>
-      <h3 className="font-bold text-slate-800 mb-1">Reviews</h3>
-      <p className="text-xs text-slate-400 mb-3">{manager ? `Reviewed by ${manager}` : 'Reviews are added by your manager / HR.'}</p>
-      {reviews.length === 0 ? <p className="text-sm text-slate-400">No reviews yet.</p> : reviews.map(r => (
-        <div key={r.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200 mb-2 text-sm">
-          <div className="flex justify-between"><span className="font-medium">{r.period}</span><span>{'★'.repeat(Number(r.rating) || 0)}{'☆'.repeat(5 - (Number(r.rating) || 0))}</span></div>
-          {r.comments && <p className="text-slate-600 mt-1">{r.comments}</p>}
+      <h3 className="font-bold text-slate-800 mb-1">Appraisal</h3>
+      {!activeCycle ? <p className="text-sm text-slate-400 mt-2">No open appraisal cycle right now.</p> : (
+        <div className="space-y-3 mt-2">
+          <p className="text-xs text-slate-400">{activeCycle.name}{manager ? ` · Rated by ${manager}` : ''}</p>
+          {myActiveAppraisal?.selfRating ? (
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm">
+              <div className="flex justify-between"><span className="font-medium">Your self-rating</span><span className="text-amber-500">{stars(myActiveAppraisal.selfRating)}</span></div>
+              {myActiveAppraisal.selfComments && <p className="text-slate-600 mt-1">{myActiveAppraisal.selfComments}</p>}
+            </div>
+          ) : (
+            <form onSubmit={submitSelf} className="space-y-2">
+              <div className="flex gap-1">{RATINGS.map(n => (
+                <button type="button" key={n} onClick={() => setSelfForm(p => ({ ...p, rating: n }))}
+                  className={`flex-1 py-2 rounded-lg border text-sm font-bold ${selfForm.rating === n ? 'bg-amber-400 border-amber-500 text-white' : 'bg-white border-slate-300 text-slate-500 hover:bg-slate-50'}`}>{n}</button>
+              ))}</div>
+              <p className="text-xs text-slate-400">{selfForm.rating ? RATING_LABEL[selfForm.rating] : 'Rate yourself this cycle, 1-5'}</p>
+              <textarea className={inp + ' h-20 resize-none'} placeholder="Comments (optional)" value={selfForm.comments} onChange={e => setSelfForm(p => ({ ...p, comments: e.target.value }))} />
+              <button disabled={busy === 'self'} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg disabled:opacity-50">Submit self-rating</button>
+            </form>
+          )}
+          {myActiveAppraisal?.managerRating && (
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm">
+              <div className="flex justify-between"><span className="font-medium">Manager rating</span><span className="text-amber-500">{stars(myActiveAppraisal.managerRating)}</span></div>
+              {myActiveAppraisal.managerComments && <p className="text-slate-600 mt-1">{myActiveAppraisal.managerComments}</p>}
+            </div>
+          )}
+          <div className="flex gap-2 items-center pt-2 border-t border-slate-100">
+            <select className={inp + ' flex-1'} value={askPeerId} onChange={e => setAskPeerId(e.target.value)}>
+              <option value="">Ask a colleague for feedback…</option>
+              {(allEmp || []).filter(x => x.id !== emp.id && x.active !== false).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+            <button onClick={askForFeedback} disabled={!askPeerId || busy === 'ask'} className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg disabled:opacity-50">Ask</button>
+          </div>
+        </div>
+      )}
+    </div>
+
+    {inbox.length > 0 && (
+      <div className={card}>
+        <h3 className="font-bold text-slate-800 mb-3">Feedback requested from you</h3>
+        {inbox.map(req => <FeedbackRequestRow key={req.id} req={req} onSubmit={respondToRequest} />)}
+      </div>
+    )}
+
+    <div className={card}>
+      <h3 className="font-bold text-slate-800 mb-1">Past appraisals</h3>
+      {pastAppraisals.length === 0 ? <p className="text-sm text-slate-400 mt-2">No completed appraisals yet.</p> : pastAppraisals.map(a => (
+        <div key={a.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200 mb-2 text-sm mt-2">
+          <div className="flex justify-between"><span className="font-medium">{a.cycleName}</span><span className="text-amber-500">{stars(a.managerRating)}</span></div>
+          {a.managerComments && <p className="text-slate-600 mt-1">{a.managerComments}</p>}
         </div>))}
     </div>
   </>)
+}
+
+function FeedbackRequestRow({ req, onSubmit }) {
+  const [rating, setRating] = useState(0)
+  const [comments, setComments] = useState('')
+  return (
+    <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 mb-2 text-sm space-y-2">
+      <p className="font-medium">Rate {req.employeeName} <span className="text-xs text-slate-400 font-normal">· {req.cycleName}</span></p>
+      <div className="flex gap-1">{RATINGS.map(n => (
+        <button type="button" key={n} onClick={() => setRating(n)}
+          className={`flex-1 py-1.5 rounded-lg border text-xs font-bold ${rating === n ? 'bg-amber-400 border-amber-500 text-white' : 'bg-white border-slate-300 text-slate-500 hover:bg-slate-50'}`}>{n}</button>
+      ))}</div>
+      <textarea className={inp + ' h-16 resize-none'} placeholder="Comments (optional)" value={comments} onChange={e => setComments(e.target.value)} />
+      <button onClick={() => onSubmit(req, rating, comments)} disabled={!rating} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded-lg disabled:opacity-50">Submit</button>
+    </div>
+  )
 }

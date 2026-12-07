@@ -32,6 +32,7 @@ import Advances from './pages/Advances.jsx'
 import Statutory from './pages/Statutory.jsx'
 import HRExpenses from './pages/Expenses.jsx'
 import Overtime from './pages/Overtime.jsx'
+import Performance from './pages/Performance.jsx'
 import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
 import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 
@@ -59,6 +60,7 @@ export default function HRApp() {
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
       t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses'), t('Overtime', '/hr/overtime')] },
     { label: '📜 Statutory', items: [t('PF / ESIC', '/hr/statutory'), t('Income Tax Slabs', '/hr/tax-slabs')] },
+    { label: '🎯 Performance', items: [t('Performance', '/hr/performance')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
     ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), t('Retention', '/hr/retention'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
   ]
@@ -119,6 +121,7 @@ export default function HRApp() {
           <Route path="/advances"         element={<Advances />} />
           <Route path="/expenses"         element={<HRExpenses />} />
           <Route path="/overtime"         element={<Overtime />} />
+          <Route path="/performance"      element={<Performance />} />
           <Route path="/my-tasks"         element={<ModuleMyTasks />} />
           <Route path="/task-tracker"     element={<ModuleTaskTracker />} />
         </Routes>
