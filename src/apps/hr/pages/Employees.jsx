@@ -13,7 +13,7 @@ const DEPARTMENTS = ['Sales', 'Delivery', 'Warehouse', 'Admin', 'Accounts', 'Man
 const emptyForm = {
   name: '', designation: '', department: 'Sales', phone: '', email: '',
   address: '', emergencyContact: '', joinDate: '', salary: '', active: true,
-  basicSalary: '', servesCompany: 'UIPL', pfApplicable: false, pfOnActual: false, uan: '', pfMemberId: '', esicApplicable: false, esicIpNumber: '',
+  basicSalary: '', hraAmount: '', flexiPoolAmount: '', servesCompany: 'UIPL', pfApplicable: false, pfOnActual: false, uan: '', pfMemberId: '', esicApplicable: false, esicIpNumber: '',
   gender: '', pan: '', ptApplicable: true, ptState: '', ptOverride: '', tdsApplicable: true, taxRegime: 'new', taxDeductionsOld: '', prevEmployerIncome: '', prevEmployerTds: '',
   userId: '', locationId: '', managerUserId: '', shiftStart: '', workWeek: '6',
 }
@@ -70,7 +70,7 @@ export default function Employees() {
       phone: e.phone || '', email: e.email || '', address: e.address || '',
       emergencyContact: e.emergencyContact || '', joinDate: e.joinDate || '',
       salary: e.salary ?? '', active: e.active !== false,
-      basicSalary: e.basicSalary ?? '', servesCompany: e.servesCompany || 'UIPL', pfApplicable: e.pfApplicable === true, pfOnActual: e.pfOnActual === true, uan: e.uan || '', pfMemberId: e.pfMemberId || '',
+      basicSalary: e.basicSalary ?? '', hraAmount: e.hraAmount ?? '', flexiPoolAmount: e.flexiPoolAmount ?? '', servesCompany: e.servesCompany || 'UIPL', pfApplicable: e.pfApplicable === true, pfOnActual: e.pfOnActual === true, uan: e.uan || '', pfMemberId: e.pfMemberId || '',
       esicApplicable: e.esicApplicable === true, esicIpNumber: e.esicIpNumber || '',
       gender: e.gender || '', pan: e.pan || '', ptApplicable: e.ptApplicable === true, ptState: e.ptState || '', ptOverride: e.ptOverride ?? '', tdsApplicable: e.tdsApplicable === true, taxRegime: e.taxRegime === 'old' ? 'old' : 'new', taxDeductionsOld: e.taxDeductionsOld ?? '', prevEmployerIncome: e.prevEmployerIncome ?? '', prevEmployerTds: e.prevEmployerTds ?? '',
       userId: e.userId || '', locationId: e.locationId || '', managerUserId: e.managerUserId || '', shiftStart: e.shiftStart || '', workWeek: e.workWeek === '5' ? '5' : '6',
@@ -91,7 +91,7 @@ export default function Employees() {
     setSaving(true)
     try {
       if (form.uan && !/^\d{12}$/.test(form.uan.trim())) { setError('UAN must be 12 digits.'); setSaving(false); return }
-      const payload = { ...form, salary: Number(form.salary) || 0, basicSalary: Number(form.basicSalary) || 0, uan: form.uan.trim(), esicIpNumber: form.esicIpNumber.trim(), pfMemberId: form.pfMemberId.trim(),
+      const payload = { ...form, salary: Number(form.salary) || 0, basicSalary: Number(form.basicSalary) || 0, hraAmount: Number(form.hraAmount) || 0, flexiPoolAmount: Number(form.flexiPoolAmount) || 0, uan: form.uan.trim(), esicIpNumber: form.esicIpNumber.trim(), pfMemberId: form.pfMemberId.trim(),
         pan: form.pan.trim().toUpperCase(), ptOverride: form.ptOverride === '' ? '' : Number(form.ptOverride) || 0, taxDeductionsOld: Number(form.taxDeductionsOld) || 0, prevEmployerIncome: Number(form.prevEmployerIncome) || 0, prevEmployerTds: Number(form.prevEmployerTds) || 0 }
       if (payload.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(payload.pan)) { setError('PAN must look like ABCDE1234F.'); setSaving(false); return }
       if (editing) {
@@ -251,6 +251,13 @@ export default function Employees() {
                 <div><label className="block text-sm font-medium text-slate-700 mb-1">Basic salary (₹ / month)</label>
                   <input type="number" min="0" value={form.basicSalary} onChange={e => set('basicSalary', e.target.value)} placeholder="blank = 50% of gross"
                     className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" /></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">HRA (₹ / month)</label>
+                  <input type="number" min="0" value={form.hraAmount} onChange={e => set('hraAmount', e.target.value)} placeholder="blank = not itemized"
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" /></div>
+                <div><label className="block text-sm font-medium text-slate-700 mb-1">Flexi Benefit Pool (₹ / year)</label>
+                  <input type="number" min="0" value={form.flexiPoolAmount} onChange={e => set('flexiPoolAmount', e.target.value)} placeholder="blank = flexi benefits off"
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <p className="text-xs text-slate-400 mt-1">Part of the gross above — the employee allocates this across LTA/fuel/telephone/meal-card/books in My Space.</p></div>
                 <div><label className="block text-sm font-medium text-slate-700 mb-1">Works for</label>
                   <select value={form.servesCompany} onChange={e => set('servesCompany', e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm"><option value="UIPL">{companyLabel('UIPL')}</option>{!SINGLE_COMPANY && <option value="Wayzim">{`${companyLabel('Wayzim')} (employed by ${companyLabel('UIPL')})`}</option>}{!SINGLE_COMPANY && <option value="Both">Both</option>}</select>
                   <p className="text-xs text-slate-400 mt-1">Salary, PF and ESIC are always {companyLabel('UIPL')}'s — it is the employer.</p></div>

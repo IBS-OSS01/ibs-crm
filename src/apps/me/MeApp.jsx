@@ -12,6 +12,7 @@ import AttachmentPanel, { useAttachmentDraft } from '../finance/components/Attac
 import { uploadAttachments } from '../finance/utils/attachments.js'
 import { getPendingRequest, submitChangeRequest } from '../hr/utils/profileChangeRequests.js'
 import { RATINGS, RATING_LABEL, stars } from '../hr/utils/performance.js'
+import { FLEXI_HEADS, currentFY, flexiDeclId, flexiCaps, validateAllocation, hasFlexiStructure } from '../hr/utils/flexiBenefits.js'
 import { validateProfile } from '../hr/pages/EmployeeProfile.jsx'
 import ProjectPicker from '../../components/ProjectPicker.jsx'
 
@@ -314,6 +315,7 @@ function Compensation({ emp }) {
         <Field k="Basic" v={basic ? inr(basic) : ''} /><Field k="Other allowances" v={basic ? inr(gross - basic) : ''} />
       </div>
     </div>
+    {hasFlexiStructure(emp) && <FlexiBenefits emp={emp} />}
     <div className={card}>
       <h3 className="font-bold text-slate-800 mb-3">Statutory (monthly)</h3>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -332,6 +334,64 @@ function Compensation({ emp }) {
             <td className="text-green-700">{r.increment ? '+' + inr(r.increment) : ''}</td><td className="text-slate-500">{r.reason || ''}</td></tr>)}</tbody></table>)}
     </div>
   </>)
+}
+
+function FlexiBenefits({ emp }) {
+  const pool = Number(emp.flexiPoolAmount) || 0
+  const fy = currentFY()
+  const [caps, setCaps] = useState(flexiCaps())
+  const [alloc, setAlloc] = useState(Object.fromEntries(FLEXI_HEADS.map(h => [h.key, ''])))
+  const [saved, setSaved] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState(''); const [ok, setOk] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    getDoc(doc(db, 'company_settings', 'flexi_caps')).then(d => { if (d.exists()) setCaps(flexiCaps(d.data())) }).catch(() => {})
+    getDoc(doc(db, 'hr_flexi_declarations', flexiDeclId(emp.id, fy))).then(d => {
+      if (d.exists()) { setAlloc(Object.fromEntries(FLEXI_HEADS.map(h => [h.key, d.data().allocations?.[h.key] ?? '']))); setSaved(true) }
+    }).finally(() => setLoading(false))
+  }, [emp.id])
+
+  const total = FLEXI_HEADS.reduce((s, h) => s + (Number(alloc[h.key]) || 0), 0)
+
+  const save = async () => {
+    setErr(''); setOk('')
+    const numeric = Object.fromEntries(FLEXI_HEADS.map(h => [h.key, Number(alloc[h.key]) || 0]))
+    const msg = validateAllocation(numeric, pool, caps)
+    if (msg) { setErr(msg); return }
+    setSaving(true)
+    try {
+      await setDoc(doc(db, 'hr_flexi_declarations', flexiDeclId(emp.id, fy)), { employeeId: emp.id, fy, allocations: numeric, totalPool: pool, submittedAt: new Date().toISOString() })
+      setSaved(true); setOk('Saved — this takes effect from your next payroll run.')
+    } catch (e) { setErr('Could not save: ' + e.message) }
+    finally { setSaving(false) }
+  }
+
+  if (loading) return null
+
+  return (
+    <div className={card}>
+      <h3 className="font-bold text-slate-800 mb-1">Flexible Benefit Plan {fy}</h3>
+      <p className="text-xs text-slate-500 mb-3">Allocate your annual flexi pool of {inr(pool)} across these heads. It pays out monthly as part of your salary, itemized on your payslip.</p>
+      <div className="space-y-2">
+        {FLEXI_HEADS.map(h => (
+          <div key={h.key} className="flex items-center gap-3">
+            <span className="text-sm text-slate-600 flex-1">{h.label}</span>
+            <span className="text-xs text-slate-400">cap {inr(caps[h.key])}/yr</span>
+            <input type="number" min="0" value={alloc[h.key]} onChange={e => setAlloc({ ...alloc, [h.key]: e.target.value })}
+              className="w-32 px-3 py-1.5 border border-slate-300 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        ))}
+      </div>
+      <p className={`text-sm mt-3 font-medium ${total > pool ? 'text-red-600' : 'text-slate-700'}`}>Total allocated: {inr(total)} of {inr(pool)}</p>
+      {err && <p className="text-xs text-red-600 mt-1">{err}</p>}
+      {ok && <p className="text-xs text-green-600 mt-1">{ok}</p>}
+      <button onClick={save} disabled={saving} className="mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition">
+        {saving ? 'Saving…' : saved ? 'Update Declaration' : 'Save Declaration'}
+      </button>
+    </div>
+  )
 }
 
 function LeaveTab({ emp, user }) {

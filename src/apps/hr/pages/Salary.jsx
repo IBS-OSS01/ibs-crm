@@ -5,6 +5,7 @@ import { collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where, getC
 import { computeStatutory, computePT, computeTds, fyStartYear, mergeStatutory, slipGross, slipReimbursement } from '../utils/statutory.js'
 import { addExpenseToSalary } from '../utils/expenseReimbursement.js'
 import { eligibleForBankFile, buildBankTransferRows } from '../utils/bankTransfer.js'
+import { currentFY, flexiDeclId, buildMonthlyEarnings, hasFlexiStructure } from '../utils/flexiBenefits.js'
 import { downloadCsv } from '../../finance/utils/exportUtils.js'
 import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
@@ -163,6 +164,12 @@ export default function Salary() {
       const newSlips = []
       const fyFrom = `${fyStartYear(monthKey)}-04`
       const allSlips = []; (await getDocs(collection(db, 'hr_salary_slips'))).forEach(d => allSlips.push({ id: d.id, ...d.data() }))
+      const fy = currentFY(new Date(monthKey + '-01'))
+      const flexiEmpIds = toCreate.filter(hasFlexiStructure).map(e => e.id)
+      const flexiDecls = {}
+      for (const empId of flexiEmpIds) {
+        try { const d = await getDoc(doc(db, 'hr_flexi_declarations', flexiDeclId(empId, fy))); if (d.exists()) flexiDecls[empId] = d.data() } catch { /* no declaration yet — falls back to flat gross */ }
+      }
       for (const emp of toCreate) {
         // Approved advances scheduled for this month
         const empAdvances = advances.filter(a => a.employeeId === emp.id && a.status === 'approved' && a.deductFromMonth === monthKey)
@@ -171,11 +178,13 @@ export default function Salary() {
         const pt = computePT({ emp, gross: emp.salary, monthIndex: selMonth, s: statutory })
         const priorSlips = allSlips.filter(x => x.employeeId === emp.id && x.month >= fyFrom && x.month < monthKey)
         const tx = computeTds({ emp, gross: emp.salary, month: monthKey, priorSlips })
+        const earnings = buildMonthlyEarnings(emp, flexiDecls[emp.id])
         const payload = {
           employeeId: emp.id,
           employeeName: emp.name || '',
           month: monthKey,
           baseSalary: Number(emp.salary) || 0,
+          ...(earnings ? { earnings } : {}),
           deductions: 0,
           advancesDeducted: totalAdvanceDeduct,
           // PF / ESIC (employee share comes off the pay; employer share is a cost to the company)
