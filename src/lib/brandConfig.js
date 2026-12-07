@@ -20,5 +20,9 @@ export const BRAND = {
     serviceId: env.VITE_EMAILJS_SERVICE_ID ?? 'service_nanuhzc',
     templateTaskAssigned: env.VITE_EMAILJS_TEMPLATE_ASSIGNED ?? 'template_0op9m3x',
     templateTaskCompleted: env.VITE_EMAILJS_TEMPLATE_COMPLETED ?? 'template_514dw5r',
+    // Birthday/anniversary milestone mail — optional, off until an admin creates this template in the
+    // EmailJS dashboard (same fields as the other two: to_email, to_name, plus milestone_text) and sets
+    // VITE_EMAILJS_TEMPLATE_MILESTONE. No fallback here on purpose — stays off for every install until configured.
+    templateMilestone: env.VITE_EMAILJS_TEMPLATE_MILESTONE ?? '',
   },
 }

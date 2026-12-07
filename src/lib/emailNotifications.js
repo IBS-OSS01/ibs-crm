@@ -65,6 +65,7 @@ const EMAILJS_PUBLIC_KEY      = BRAND.emailjs.publicKey            // Account �
 const EMAILJS_SERVICE_ID      = BRAND.emailjs.serviceId            // Email Services tab
 const TEMPLATE_TASK_ASSIGNED  = BRAND.emailjs.templateTaskAssigned // Task assigned template
 const TEMPLATE_TASK_COMPLETED = BRAND.emailjs.templateTaskCompleted // Task completed template
+const TEMPLATE_MILESTONE      = BRAND.emailjs.templateMilestone    // Birthday/anniversary template (blank until configured)
 
 const APP_URL = BRAND.appUrl
 const FROM_NAME = `${BRAND.productName} Notifications`
@@ -149,5 +150,33 @@ export async function notifyTaskCompleted(task, toEmail) {
     console.info('[EmailJS] Task-completed email sent to', toEmail)
   } catch (err) {
     console.warn('[EmailJS] Failed to send task-completed email:', err.text || err.message || err)
+  }
+}
+
+/**
+ * Send a birthday/anniversary milestone email. Optional — a no-op until an admin creates a
+ * "template_milestone"-style template in the EmailJS dashboard and sets VITE_EMAILJS_TEMPLATE_MILESTONE
+ * (fields: to_email, to_name, from_name, reply_to, milestone_text, app_url — same shape as the other two).
+ * @param {string} toEmail - HR distribution address(es), comma-separated is fine for EmailJS "To Email"
+ * @param {string} milestoneText - e.g. "🎂 Priya Sharma's birthday is today" or "🎉 Rahul Verma completes 3 years today"
+ */
+export async function notifyMilestone(toEmail, milestoneText) {
+  if (!toEmail || !TEMPLATE_MILESTONE || !EMAILJS_PUBLIC_KEY || !EMAILJS_SERVICE_ID) {
+    if (!TEMPLATE_MILESTONE) console.info('[EmailJS] Milestone template not configured — skipping')
+    return
+  }
+  try {
+    const emailjs = await getEmailJS()
+    await emailjs.send(EMAILJS_SERVICE_ID, TEMPLATE_MILESTONE, {
+      to_name: 'HR Team',
+      to_email: toEmail,
+      from_name: FROM_NAME,
+      reply_to: BRAND.noReplyEmail,
+      milestone_text: milestoneText,
+      app_url: APP_URL,
+    })
+    console.info('[EmailJS] Milestone email sent to', toEmail)
+  } catch (err) {
+    console.warn('[EmailJS] Failed to send milestone email:', err.text || err.message || err)
   }
 }

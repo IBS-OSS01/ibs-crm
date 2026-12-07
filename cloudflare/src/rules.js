@@ -29,6 +29,8 @@ export const RULES = {
   hr_appraisal_cycles: { read: P, create: 'H', update: 'H', delete: 'H' },  // appraisal periods (HR > Performance)
   hr_appraisals: open,                          // one record per employee per cycle; self-rating + manager rating
   hr_feedback_requests: open,                   // 360 peer-feedback requests tied to an appraisal
+  hr_bulletins: { read: P, create: 'H', update: 'H', delete: 'H' },        // company bulletin/announcements board (HR > Engagement)
+  hr_milestone_log: { read: 'H', create: 'H', update: 'H', delete: false }, // dedup log so a birthday/anniversary email fires once per day
   hr_audit_log: { read: A, create: false, update: false, delete: false },   // written only by the Worker itself (hrprivacy.js)
   hr_consents: { read: P, create: P, update: false, delete: false },      // DPDP notice acceptances; append-only, row-level privacy in hrprivacy.js
   hr_dsr: { read: P, create: P, update: P, delete: false },               // DPDP data-principal requests (access / correction / erasure / grievance); only HR may update
