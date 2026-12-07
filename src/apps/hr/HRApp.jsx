@@ -37,6 +37,8 @@ import Bulletins from './pages/Bulletins.jsx'
 import Helpdesk from './pages/Helpdesk.jsx'
 import Assets from './pages/Assets.jsx'
 import Letters from './pages/Letters.jsx'
+import ReportBuilder from './pages/ReportBuilder.jsx'
+import Navos from './pages/Navos.jsx'
 import ModuleMyTasks from '../../components/tasks/ModuleMyTasks.jsx'
 import ModuleTaskTracker from '../../components/tasks/ModuleTaskTracker.jsx'
 
@@ -67,6 +69,7 @@ export default function HRApp() {
     { label: '🎯 Performance', items: [t('Performance', '/hr/performance')] },
     { label: '📣 Engagement', items: [t('Bulletins', '/hr/bulletins'), t('Helpdesk', '/hr/helpdesk')] },
     { label: '📁 Assets & Docs', items: [t('Asset Register', '/hr/assets'), t('Document Library', '/hr/letters')] },
+    { label: '📊 Reports & NAVOS', items: [t('Report Builder', '/hr/reports'), t('NAVOS', '/hr/navos')] },
     { label: '✅ Tasks', items: [t('My Tasks', '/hr/my-tasks'), ...(isManager ? [t('Task Tracker', '/hr/task-tracker')] : [])] },
     ...(isHrStaff ? [{ label: '🛡️ Compliance', items: [t('Calendar', '/hr/calendar'), t('Gratuity & Bonus', '/hr/benefits'), t('POSH', '/hr/posh'), t('Privacy (DPDP)', '/hr/privacy'), t('Retention', '/hr/retention'), ...(role === 'admin' ? [t('Audit Log', '/hr/audit'), t('Breaches', '/hr/breaches'), t('Security', '/hr/security')] : [])] }] : []),
   ]
@@ -132,6 +135,8 @@ export default function HRApp() {
           <Route path="/helpdesk"         element={<Helpdesk />} />
           <Route path="/assets"           element={<Assets />} />
           <Route path="/letters"          element={<Letters />} />
+          <Route path="/reports"          element={<ReportBuilder />} />
+          <Route path="/navos"            element={<Navos />} />
           <Route path="/my-tasks"         element={<ModuleMyTasks />} />
           <Route path="/task-tracker"     element={<ModuleTaskTracker />} />
         </Routes>
