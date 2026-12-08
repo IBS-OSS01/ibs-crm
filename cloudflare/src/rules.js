@@ -11,7 +11,7 @@ const OPEN = [
   'inventory_items', 'inventory_warehouses', 'inventory_stocks', 'inventory_consumption_requests', 'inventory_spare_requests',
   'inventory_stock_adjustments', 'inventory_stock_transfers', 'inventory_reorder_consolidations',
   'crm_customers', 'crm_contacts', 'crm_products', 'crm_orders', 'crm_deals', 'crm_sites', 'crm_tasks',
-  'hr_employees', 'hr_attendance', 'hr_leaves', 'hr_salary_slips', 'hr_advances', 'hr_expenses', 'hr_overtime_claims', 'hr_profile_change_requests',
+  'hr_employees', 'hr_attendance', 'hr_leaves', 'hr_salary_slips', 'hr_advances', 'hr_expenses', 'hr_overtime_claims', 'hr_profile_change_requests', 'hr_compoff',
   'project_tasks', 'project_service_logs', 'projects', 'project_costs',
   'finance_expenses', 'finance_payments', 'finance_payables', 'finance_vendors', 'finance_hsn_codes', 'finance_invoices', 'finance_bank_accounts', 'finance_quotations',
   'finance_vouchers', 'finance_counters', 'finance_purchase_orders', 'finance_stock_journals', 'finance_tds_sections', 'finance_tds_challans',

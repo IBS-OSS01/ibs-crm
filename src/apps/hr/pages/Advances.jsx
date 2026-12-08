@@ -4,6 +4,7 @@ import { db } from '../../../lib/firebase-config'
 import { useAuth } from '../../../context/AuthContext'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const rnd = (n) => Math.round(n)
 const STATUS_COLORS = { pending: 'bg-amber-100 text-amber-700', approved: 'bg-blue-100 text-blue-700', repaid: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700' }
 
 export default function Advances() {
@@ -15,7 +16,7 @@ export default function Advances() {
   const [advances, setAdvances] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ employeeId: '', amount: '', reason: '', deductFromMonth: `${today.getFullYear()}-${String(today.getMonth() + 2).padStart(2, '0')}` })
+  const [form, setForm] = useState({ employeeId: '', amount: '', reason: '', deductFromMonth: `${today.getFullYear()}-${String(today.getMonth() + 2).padStart(2, '0')}`, numInstallments: 1, interestRate: 0 })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -46,19 +47,27 @@ export default function Advances() {
     setSaving(true)
     try {
       const emp = employees.find(e => e.id === form.employeeId)
+      const amount = Number(form.amount)
+      const numInstallments = Math.max(1, Number(form.numInstallments) || 1)
+      const interestRate = Number(form.interestRate) || 0
+      // Flat interest over the whole tenure (simple convention for employee loans, not reducing-balance).
+      const totalRepayable = rnd(amount + amount * interestRate / 100)
       const payload = {
         employeeId: form.employeeId,
         employeeName: emp?.name || '',
-        amount: Number(form.amount),
+        amount,
         reason: form.reason,
         deductFromMonth: form.deductFromMonth,
+        numInstallments, interestRate, totalRepayable,
+        installmentAmount: rnd(totalRepayable / numInstallments),
+        installmentsPaid: 0,
         status: 'pending',
         appliedBy: user.uid,
         appliedAt: new Date().toISOString(),
       }
       const ref = await addDoc(collection(db, 'hr_advances'), payload)
       setAdvances(prev => [{ id: ref.id, ...payload }, ...prev])
-      setShowForm(false); setForm({ employeeId: '', amount: '', reason: '', deductFromMonth: form.deductFromMonth })
+      setShowForm(false); setForm({ employeeId: '', amount: '', reason: '', deductFromMonth: form.deductFromMonth, numInstallments: 1, interestRate: 0 })
       setSuccess('Advance request submitted.')
     } catch (err) { setError('Error: ' + err.message) }
     finally { setSaving(false) }
@@ -68,6 +77,17 @@ export default function Advances() {
     try {
       await updateDoc(doc(db, 'hr_advances', id), { status: action, actionBy: user.uid, actionAt: new Date().toISOString() })
       setAdvances(prev => prev.map(a => a.id === id ? { ...a, status: action } : a))
+    } catch (err) { setError('Error: ' + err.message) }
+  }
+
+  const handlePayInstallment = async (a) => {
+    const installmentsPaid = (a.installmentsPaid || 0) + 1
+    const done = installmentsPaid >= (a.numInstallments || 1)
+    try {
+      await updateDoc(doc(db, 'hr_advances', a.id), {
+        installmentsPaid, ...(done ? { status: 'repaid', actionBy: user.uid, actionAt: new Date().toISOString() } : {}),
+      })
+      setAdvances(prev => prev.map(x => x.id === a.id ? { ...x, installmentsPaid, ...(done ? { status: 'repaid' } : {}) } : x))
     } catch (err) { setError('Error: ' + err.message) }
   }
 
@@ -85,7 +105,7 @@ export default function Advances() {
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Salary Advances</h2>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Advances &amp; Loans</h2>
           <p className="text-slate-500 text-sm">
             {advances.filter(a => a.status === 'pending').length} pending · ₹{totalPending.toLocaleString('en-IN')} total outstanding
           </p>
@@ -128,6 +148,23 @@ export default function Advances() {
               <input type="text" value={form.reason} onChange={e => set('reason', e.target.value)} autoComplete="off"
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">No. of Installments</label>
+              <input type="number" value={form.numInstallments} onChange={e => set('numInstallments', e.target.value)} min="1" autoComplete="off"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <p className="text-xs text-slate-400 mt-1">1 = single lump-sum deduction (salary advance). More than 1 = a loan repaid over several months.</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Flat Interest Rate (%, optional)</label>
+              <input type="number" value={form.interestRate} onChange={e => set('interestRate', e.target.value)} min="0" step="0.1" autoComplete="off"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              {Number(form.numInstallments) > 1 && Number(form.amount) > 0 && (
+                <p className="text-xs text-slate-400 mt-1">
+                  Total repayable ₹{rnd(Number(form.amount) * (1 + Number(form.interestRate || 0) / 100)).toLocaleString('en-IN')} ·
+                  {' '}₹{rnd(Number(form.amount) * (1 + Number(form.interestRate || 0) / 100) / Number(form.numInstallments)).toLocaleString('en-IN')}/month
+                </p>
+              )}
+            </div>
             <div className="col-span-2 flex gap-3">
               <button type="submit" disabled={saving}
                 className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition disabled:opacity-50">
@@ -147,6 +184,7 @@ export default function Advances() {
               <th className="text-left px-4 py-3">Employee</th>
               <th className="text-right px-4 py-3">Amount</th>
               <th className="text-left px-4 py-3">Reason</th>
+              <th className="text-left px-4 py-3">Installments</th>
               <th className="text-left px-4 py-3">Deduct Month</th>
               <th className="text-left px-4 py-3">Applied</th>
               <th className="text-center px-4 py-3">Status</th>
@@ -159,6 +197,11 @@ export default function Advances() {
                 <td className="px-4 py-3 font-medium text-slate-800">{a.employeeName}</td>
                 <td className="px-4 py-3 text-right font-semibold text-slate-800">₹{(Number(a.amount) || 0).toLocaleString('en-IN')}</td>
                 <td className="px-4 py-3 text-slate-600 max-w-xs truncate">{a.reason || '—'}</td>
+                <td className="px-4 py-3 text-slate-600">
+                  {(a.numInstallments || 1) > 1
+                    ? <>{a.installmentsPaid || 0}/{a.numInstallments} paid{a.interestRate ? ` · ${a.interestRate}% flat` : ''}<br /><span className="text-xs text-slate-400">₹{(a.installmentAmount || a.amount).toLocaleString('en-IN')}/mo</span></>
+                    : '—'}
+                </td>
                 <td className="px-4 py-3 text-slate-600">{a.deductFromMonth || '—'}</td>
                 <td className="px-4 py-3 text-slate-500 text-xs">{a.appliedAt ? a.appliedAt.slice(0, 10) : '—'}</td>
                 <td className="px-4 py-3 text-center">
@@ -172,7 +215,10 @@ export default function Advances() {
                         <button onClick={() => handleAction(a.id, 'rejected')} className="text-red-600 hover:text-red-700 font-medium">✕ Reject</button>
                       </>
                     )}
-                    {a.status === 'approved' && (
+                    {a.status === 'approved' && (a.numInstallments || 1) > 1 && (
+                      <button onClick={() => handlePayInstallment(a)} className="text-blue-600 hover:text-blue-700 font-medium">✓ Mark Installment Paid ({(a.installmentsPaid || 0) + 1}/{a.numInstallments})</button>
+                    )}
+                    {a.status === 'approved' && (a.numInstallments || 1) <= 1 && (
                       <button onClick={() => handleAction(a.id, 'repaid')} className="text-blue-600 hover:text-blue-700 font-medium">✓ Mark Repaid</button>
                     )}
                   </td>
@@ -180,7 +226,7 @@ export default function Advances() {
               </tr>
             ))}
             {advances.length === 0 && (
-              <tr><td colSpan={7} className="text-center py-8 text-slate-400">No advance requests yet.</td></tr>
+              <tr><td colSpan={8} className="text-center py-8 text-slate-400">No advance requests yet.</td></tr>
             )}
           </tbody>
         </table>

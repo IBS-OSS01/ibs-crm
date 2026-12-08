@@ -37,6 +37,40 @@ export const LETTER_TEMPLATES = [
       `This letter is issued as proof of address${p.purpose ? ` for ${p.purpose}` : ''}, at the request of the employee.`,
     ],
   },
+  {
+    id: 'offer_letter',
+    label: 'Offer Letter',
+    fields: [
+      { key: 'ctc', label: 'Annual CTC (₹)', required: true },
+      { key: 'startDate', label: 'Proposed Joining Date', required: true },
+      { key: 'reportingTo', label: 'Reporting To', required: false },
+    ],
+    body: (emp, p) => [
+      `We are pleased to offer you employment with us as ${emp.designation || 'an employee'} in the ${emp.department || ''} department, with an annual Cost to Company (CTC) of Rs. ${money(p.ctc)} (Rupees ${money(p.ctc)} only), subject to the terms and policies of the organisation.`,
+      `Your proposed date of joining is ${p.startDate || '—'}.${p.reportingTo ? ` You will be reporting to ${p.reportingTo}.` : ''}`,
+      `This offer is contingent upon satisfactory verification of the documents and references provided by you. Please confirm your acceptance of this offer by signing and returning a copy of this letter.`,
+    ],
+  },
+  {
+    id: 'relieving_letter',
+    label: 'Relieving Letter',
+    fields: [{ key: 'lastWorkingDay', label: 'Last Working Day', required: true }],
+    body: (emp, p) => [
+      `This is to certify that ${emp.name}, who was employed with us as ${emp.designation || 'an employee'} in the ${emp.department || ''} department since ${emp.joinDate || '—'}, has been relieved of their duties with effect from ${p.lastWorkingDay}.`,
+      `We place on record our appreciation for the services rendered by ${emp.name} during the tenure of employment, and all dues, if any, have been / will be settled as per company policy.`,
+      `We wish ${emp.name} success in all future endeavours.`,
+    ],
+  },
+  {
+    id: 'experience_letter',
+    label: 'Experience / Service Certificate',
+    fields: [{ key: 'lastWorkingDay', label: 'Last Working Day', required: true }],
+    body: (emp, p) => [
+      `This is to certify that ${emp.name} was employed with us as ${emp.designation || 'an employee'} in the ${emp.department || ''} department from ${emp.joinDate || '—'} to ${p.lastWorkingDay}.`,
+      `During this period, we found ${emp.name} to be sincere, hardworking and professional in conduct. Their performance and conduct during the tenure of employment was found to be satisfactory.`,
+      `This certificate is issued on request for whatever purpose it may serve.`,
+    ],
+  },
 ]
 
 function wrap(f, t, maxW, size) {

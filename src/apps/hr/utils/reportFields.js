@@ -82,11 +82,24 @@ export const REPORT_SOURCES = [
     ],
   },
   {
-    id: 'hr_advances', label: 'Advances',
+    id: 'hr_advances', label: 'Advances & Loans',
     fields: [
       { key: 'employeeName', label: 'Employee' },
       { key: 'amount', label: 'Amount', type: 'number' },
+      { key: 'numInstallments', label: 'Installments', type: 'number' },
+      { key: 'interestRate', label: 'Interest %', type: 'number' },
+      { key: 'installmentsPaid', label: 'Installments Paid', type: 'number' },
       { key: 'deductFromMonth', label: 'Deduct From' },
+      { key: 'status', label: 'Status' },
+    ],
+  },
+  {
+    id: 'hr_compoff', label: 'Comp-Off',
+    fields: [
+      { key: 'employeeName', label: 'Employee' },
+      { key: 'workedDate', label: 'Worked', type: 'date' },
+      { key: 'earnedDays', label: 'Credit (days)', type: 'number' },
+      { key: 'redeemedDate', label: 'Redeemed On', type: 'date' },
       { key: 'status', label: 'Status' },
     ],
   },

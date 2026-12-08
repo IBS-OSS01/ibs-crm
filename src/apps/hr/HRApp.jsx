@@ -29,6 +29,7 @@ import Posh from './pages/Posh.jsx'
 import Salary from './pages/Salary.jsx'
 import SalaryRevision from './pages/SalaryRevision.jsx'
 import Advances from './pages/Advances.jsx'
+import CompOff from './pages/CompOff.jsx'
 import Statutory from './pages/Statutory.jsx'
 import HRExpenses from './pages/Expenses.jsx'
 import Overtime from './pages/Overtime.jsx'
@@ -61,7 +62,7 @@ export default function HRApp() {
     { label: '📊 Dashboard', items: [t('Dashboard', '/hr', (p) => p === '/hr' || p === '/hr/')] },
     { label: '👤 Employees', items: [t('Employees', '/hr/employees', (p) => p.startsWith('/hr/employee')), t('Org Structure', '/hr/org'), ...(isHrStaff ? [t('Onboarding', '/hr/onboarding'), t('Profile Requests', '/hr/profile-requests')] : []), t('Import', '/hr/import')] },
     { label: '📅 Attendance', items: [t('My Attendance', '/hr/attendance', (p) => p.startsWith('/hr/attendance')), t('Team Attendance', '/hr/team-attendance'), t('Locations', '/hr/locations'), ...(canShiftSchedule ? [t('Shift Schedule', '/hr/shift-schedule')] : [])] },
-    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits'), t('Leave Schemes', '/hr/leave-schemes')] : [])] },
+    { label: '🏖️ Leaves', items: [t('Leaves', '/hr/leaves'), t('Comp-Off', '/hr/compoff'), t('Holidays', '/hr/holidays'), ...(isHrStaff ? [t('Maternity', '/hr/maternity'), t('Exits & F&F', '/hr/exits'), t('Leave Schemes', '/hr/leave-schemes')] : [])] },
     { label: '💵 Payroll', items: [
       t('Salary', '/hr/salary', (p) => p.startsWith('/hr/salary') && !p.startsWith('/hr/salary-revision')), t('Salary Revision', '/hr/salary-revision'),
       t('Advances', '/hr/advances'), t('Expenses', '/hr/expenses'), t('Overtime', '/hr/overtime')] },
@@ -116,6 +117,7 @@ export default function HRApp() {
           <Route path="/locations"        element={<Locations />} />
           <Route path="/shift-schedule"    element={<ShiftSchedule />} />
           <Route path="/leaves"           element={<Leaves />} />
+          <Route path="/compoff"          element={<CompOff />} />
           <Route path="/holidays"         element={<Holidays />} />
           <Route path="/maternity"        element={<Maternity />} />
           <Route path="/posh"             element={<Posh />} />

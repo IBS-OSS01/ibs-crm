@@ -201,6 +201,26 @@ export function annualTax(income, regime, declared = 0) {
   return { taxable, tax: rnd(tax * 1.04), surchargeApplied: sur > 0 }          // 4% health & education cess
 }
 
+// ── Labour Welfare Fund (state law; small periodic employee + employer contribution) ──
+// ⚠ Amounts and frequency (monthly / half-yearly) vary by state and are revised from time to time — check
+// your state's LWF notification. Most states don't levy LWF at all; "No LWF" states return {employee:0, employer:0}.
+export const LWF_STATES = {
+  'Maharashtra': { employee: 25, employer: 75, frequency: 'Half-yearly (Jun & Dec)' },
+  'Gujarat': { employee: 6, employer: 12, frequency: 'Half-yearly (Jun & Dec)' },
+  'Karnataka': { employee: 20, employer: 40, frequency: 'Yearly (Dec)' },
+  'Tamil Nadu': { employee: 20, employer: 40, frequency: 'Yearly (Dec)' },
+  'Delhi': { employee: 0.75, employer: 2.25, frequency: 'Half-yearly (Jun & Dec)' },
+  'West Bengal': { employee: 3, employer: 15, frequency: 'Half-yearly (Jun & Dec)' },
+  'No LWF': { employee: 0, employer: 0, frequency: '—' },
+}
+export const LWF_STATE_NAMES = Object.keys(LWF_STATES)
+
+// Per-employee LWF for the contribution period (not monthly — states levy this half-yearly/yearly).
+export function computeLwf(lwfState) {
+  const cfg = LWF_STATES[lwfState] || LWF_STATES['No LWF']
+  return { employee: cfg.employee, employer: cfg.employer, frequency: cfg.frequency }
+}
+
 export const fyStartYear = (ym) => { const [y, m] = ym.split('-').map(Number); return m >= 4 ? y : y - 1 }
 
 // priorSlips: this employee's slips for earlier months of the same financial year (incl. any imported from another system)

@@ -4,7 +4,7 @@ import { isUipl } from '../utils/org.js'
 import React, { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDoc, getDocs, query, where } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
-import { mergeStatutory, payrollTotals, buildEcr, esicRows, contributionDue } from '../utils/statutory.js'
+import { mergeStatutory, payrollTotals, buildEcr, esicRows, contributionDue, computeLwf } from '../utils/statutory.js'
 import { downloadXlsx } from '../../finance/utils/exportUtils.js'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -31,6 +31,17 @@ export default function Statutory() {
   }, [ym])
 
   const members = slips.filter(x => (x.pfEmployee || 0) > 0 || (x.esicEmployer || 0) > 0)
+  const lwfByState = useMemo(() => {
+    const m = {}
+    Object.values(employees).filter(e => isUipl(e) && e.active !== false).forEach(e => {
+      const state = e.ptState || s.ptState || 'Maharashtra'
+      const lwf = computeLwf(state)
+      if (lwf.employee === 0 && lwf.employer === 0) return
+      if (!m[state]) m[state] = { state, frequency: lwf.frequency, count: 0, employee: 0, employer: 0 }
+      m[state].count++; m[state].employee += lwf.employee; m[state].employer += lwf.employer
+    })
+    return Object.values(m)
+  }, [employees, s])
   const t = useMemo(() => payrollTotals(slips, s), [slips, s])
   const ecr = useMemo(() => buildEcr(slips, employees, s), [slips, employees, s])
   const downloadEcr = () => {
@@ -62,6 +73,26 @@ export default function Statutory() {
         <span className="text-xs text-slate-400">Upload the ECR on the EPFO unified portal; paste / upload the ESIC sheet on the ESIC employer portal.</span>
       </div>
       {ecr.problems.length > 0 && <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm space-y-1"><b>Fix before uploading the ECR</b>{ecr.problems.map(p => <p key={p}>• {p}</p>)}</div>}
+
+      <div className={card}>
+        <h3 className="font-bold text-slate-800 mb-1">Labour Welfare Fund (LWF)</h3>
+        <p className="text-xs text-slate-500 mb-3">Per-employee state LWF contribution, by the employee's PT state. Most states levy this half-yearly or yearly, not monthly — pay it to the state labour department directly; there's no ECR-style file for LWF.</p>
+        {lwfByState.length === 0 ? (
+          <p className="text-sm text-slate-400">No active employees in an LWF-applicable state.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200"><tr>
+              <th className="text-left py-2">State</th><th className="text-left py-2">Frequency</th><th className="text-right py-2">Employees</th>
+              <th className="text-right py-2">Employee (total)</th><th className="text-right py-2">Employer (total)</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {lwfByState.map(r => (
+                <tr key={r.state}><td className="py-2 font-medium text-slate-800">{r.state}</td><td className="py-2 text-slate-500">{r.frequency}</td>
+                  <td className="py-2 text-right">{r.count}</td><td className="py-2 text-right">{inr(r.employee)}</td><td className="py-2 text-right">{inr(r.employer)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
       {loading ? <p className="text-sm text-slate-400">Loading…</p> : (
         <div className="bg-white rounded-2xl shadow-card border border-slate-200/70 overflow-x-auto">
           <table className="w-full text-sm">
