@@ -1,6 +1,57 @@
 // Field schemas for the ad-hoc HR report builder — one generic filter/group/export UI over several
 // hr_* collections instead of a bespoke page per report. Each entry lists the fields worth filtering,
-// grouping or showing as a column; `get` reads the (possibly nested) value off a row.
+// grouping or showing as a column. A source is either a flat collection (`collection: 'hr_x'`, rows read
+// as-is) or a computed view (`compute: async () => rows`) for data that isn't a flat Firestore collection —
+// onboarding checklists and leave balances are both derived, not stored row-per-row.
+import { collection, getDocs, getDoc, doc } from '../../../lib/cachedFirestore'
+import { db } from '../../../lib/firebase-config'
+import { isUipl } from './org.js'
+import { progress, probation } from './onboarding.js'
+import { leaveBalances, LEAVE_TYPES } from './leavePolicy.js'
+
+async function activeUiplEmployees() {
+  const snap = await getDocs(collection(db, 'hr_employees'))
+  const out = []; snap.forEach(d => { const x = { id: d.id, ...d.data() }; if (x.active !== false && isUipl(x)) out.push(x) })
+  return out
+}
+
+async function computeOnboardingProgress() {
+  const emps = await activeUiplEmployees()
+  const onbSnap = await getDocs(collection(db, 'hr_onboarding'))
+  const manualByEmp = {}; onbSnap.forEach(d => { const x = d.data(); manualByEmp[x.employeeId] = x.manual || {} })
+  return emps.map(e => {
+    const p = progress(e, manualByEmp[e.id] || {})
+    const pr = probation(e)
+    return {
+      id: e.id, employeeName: e.name, department: e.department || '',
+      checklistDone: p.done, checklistTotal: p.total,
+      pctDone: p.total ? Math.round((p.done / p.total) * 100) : 0,
+      probationState: pr.state, probationEnd: pr.end,
+    }
+  })
+}
+
+async function computeLeaveBalances() {
+  const [emps, schemesDoc, leaveSnap] = await Promise.all([
+    activeUiplEmployees(),
+    getDoc(doc(db, 'company_settings', 'leave_schemes')),
+    getDocs(collection(db, 'hr_leaves')),
+  ])
+  const schemes = schemesDoc.exists() ? (schemesDoc.data().schemes || {}) : {}
+  const allLeaves = []; leaveSnap.forEach(d => allLeaves.push(d.data()))
+  const year = String(new Date().getFullYear())
+  const rows = []
+  emps.forEach(e => {
+    const empLeaves = allLeaves.filter(l => l.employeeId === e.id)
+    const bal = leaveBalances(empLeaves, year, e, schemes)
+    LEAVE_TYPES.forEach(t => rows.push({
+      id: `${e.id}_${t}`, employeeName: e.name, leaveType: t,
+      allocated: bal[t].alloc, used: bal[t].used, pending: bal[t].pending, balance: bal[t].balance,
+    }))
+  })
+  return rows
+}
+
 export const REPORT_SOURCES = [
   {
     id: 'hr_employees', label: 'Employees',
@@ -68,6 +119,65 @@ export const REPORT_SOURCES = [
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'hours', label: 'Hours', type: 'number' },
       { key: 'status', label: 'Status' },
+    ],
+  },
+  {
+    id: 'hr_expenses', label: 'Expense Claims',
+    fields: [
+      { key: 'employeeName', label: 'Employee' },
+      { key: 'category', label: 'Category' },
+      { key: 'amount', label: 'Amount', type: 'number' },
+      { key: 'date', label: 'Date', type: 'date' },
+      { key: 'payrollMonth', label: 'Payroll Month' },
+      { key: 'status', label: 'Status' },
+    ],
+  },
+  {
+    id: 'hr_maternity', label: 'Maternity Cases', hrOnly: true,
+    fields: [
+      { key: 'employeeName', label: 'Employee' },
+      { key: 'type', label: 'Type' },
+      { key: 'expectedDate', label: 'Expected Date', type: 'date' },
+      { key: 'startDate', label: 'Leave Start', type: 'date' },
+      { key: 'endDate', label: 'Leave End', type: 'date' },
+      { key: 'daysWorked', label: 'Days Worked', type: 'number' },
+      { key: 'medicalBonusPaid', label: 'Medical Bonus Paid', type: 'bool' },
+      { key: 'status', label: 'Status' },
+    ],
+  },
+  {
+    id: 'hr_posh_complaints', label: 'POSH Complaints', adminOnly: true,
+    fields: [
+      { key: 'complainant', label: 'Complainant' },
+      { key: 'respondent', label: 'Respondent' },
+      { key: 'receivedOn', label: 'Received On', type: 'date' },
+      { key: 'incidentDate', label: 'Incident Date', type: 'date' },
+      { key: 'stage', label: 'Stage' },
+      { key: 'reportDate', label: 'Report Date', type: 'date' },
+      { key: 'actionTaken', label: 'Action Taken' },
+    ],
+  },
+  {
+    id: 'onboarding_progress', label: 'Onboarding Progress', hrOnly: true, compute: computeOnboardingProgress,
+    fields: [
+      { key: 'employeeName', label: 'Employee' },
+      { key: 'department', label: 'Department' },
+      { key: 'checklistDone', label: 'Checklist Done', type: 'number' },
+      { key: 'checklistTotal', label: 'Checklist Total', type: 'number' },
+      { key: 'pctDone', label: '% Done', type: 'number' },
+      { key: 'probationState', label: 'Probation State' },
+      { key: 'probationEnd', label: 'Probation End', type: 'date' },
+    ],
+  },
+  {
+    id: 'leave_balance', label: 'Leave Balance', compute: computeLeaveBalances,
+    fields: [
+      { key: 'employeeName', label: 'Employee' },
+      { key: 'leaveType', label: 'Leave Type' },
+      { key: 'allocated', label: 'Allocated', type: 'number' },
+      { key: 'used', label: 'Used', type: 'number' },
+      { key: 'pending', label: 'Pending', type: 'number' },
+      { key: 'balance', label: 'Balance', type: 'number' },
     ],
   },
 ]

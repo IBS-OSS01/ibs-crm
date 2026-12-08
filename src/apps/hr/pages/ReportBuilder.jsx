@@ -3,26 +3,31 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { collection, getDocs } from '../../../lib/cachedFirestore'
 import { db } from '../../../lib/firebase-config'
+import { useAuth } from '../../../context/AuthContext'
 import { REPORT_SOURCES, OPERATORS, fieldType, applyFilter, groupRows } from '../utils/reportFields.js'
 import { downloadXlsx } from '../../finance/utils/exportUtils.js'
 
 const inp = 'border border-slate-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400'
 
 export default function ReportBuilder() {
-  const [sourceId, setSourceId] = useState(REPORT_SOURCES[0].id)
+  const { userProfile } = useAuth()
+  const isAdmin = userProfile?.role === 'admin'
+  const isHR = isAdmin || ['hr_manager', 'general_manager'].includes(userProfile?.role)
+  const sources = useMemo(() => REPORT_SOURCES.filter(s => (!s.adminOnly || isAdmin) && (!s.hrOnly || isHR)), [isAdmin, isHR])
+
+  const [sourceId, setSourceId] = useState(sources[0].id)
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState([])
-  const [columns, setColumns] = useState(REPORT_SOURCES[0].fields.slice(0, 5).map(f => f.key))
+  const [columns, setColumns] = useState(sources[0].fields.slice(0, 5).map(f => f.key))
   const [groupBy, setGroupBy] = useState('')
 
-  const source = REPORT_SOURCES.find(s => s.id === sourceId)
+  const source = sources.find(s => s.id === sourceId)
 
   useEffect(() => {
     setLoading(true)
-    getDocs(collection(db, sourceId)).then(snap => {
-      setRows(snap.docs.map(d => ({ id: d.id, ...d.data() })))
-    }).finally(() => setLoading(false))
+    const load = source.compute ? source.compute() : getDocs(collection(db, sourceId)).then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })))
+    load.then(setRows).finally(() => setLoading(false))
     setFilters([])
     setColumns(source.fields.slice(0, 5).map(f => f.key))
     setGroupBy('')
@@ -52,7 +57,7 @@ export default function ReportBuilder() {
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
         <div className="flex gap-2 flex-wrap">
-          {REPORT_SOURCES.map(s => (
+          {sources.map(s => (
             <button key={s.id} onClick={() => setSourceId(s.id)}
               className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${sourceId === s.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-500 border-slate-300'}`}>
               {s.label}
