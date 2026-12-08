@@ -45,6 +45,7 @@ export const RULES = {
   hr_posh_ic: { read: P, create: 'H', update: 'H', delete: 'H' },                    // POSH Internal Committee roster (committee names are public to staff)
   hr_posh_complaints: { read: A, create: A, update: A, delete: false },              // POSH complaints: confidential, admin only, never deleted
   hr_onboarding: { read: 'H', create: 'H', update: 'H', delete: false },             // onboarding checklist per employee (HR > Employees > Onboarding); never deleted
+  hr_preboarding: { read: 'H', create: 'H', update: 'PREBOARD_LINK', delete: false }, // pre-joining portal: HR creates the record and shares its link; the candidate (no login) can only set PREBOARD_LINK_KEYS, never read or list the collection
   hr_exits: { read: 'H', create: 'H', update: 'H', delete: false },                  // exit and full & final settlement records (HR > Leaves > Exits); never deleted
   hr_posh_events: { read: 'H', create: 'H', update: 'H', delete: 'H' },              // POSH awareness sessions / training record
   hr_locations: adminWrites,            // office / site locations used to check attendance punches
@@ -61,6 +62,7 @@ export const RULES = {
 }
 
 export const PUBLIC_LINK_KEYS = ['status', 'statusNote', 'updatedAt']
+export const PREBOARD_LINK_KEYS = ['status', 'submittedAt', 'personalEmail', 'personalPhone', 'address', 'emergencyContactName', 'emergencyContactPhone', 'bloodGroup', 'educationSummary', 'previousEmployer']
 
 // ctx: { uid: string|null, provisioned: boolean, role: string|null }; extra.changedKeys is used by the public-link rule
 export function allowed(col, action, ctx, extra = {}) {
@@ -79,6 +81,7 @@ export function allowed(col, action, ctx, extra = {}) {
     case 'PM': return provisioned && (admin || ctx.role === 'project_manager' || ctx.role === 'sales_manager')
     case 'SM': return provisioned && (admin || ['service_manager', 'project_manager', 'hr_manager', 'general_manager'].includes(ctx.role))   // site / service manager, or HR
     case 'LINK': return (extra.changedKeys || []).every(k => PUBLIC_LINK_KEYS.includes(k))
+    case 'PREBOARD_LINK': return (extra.changedKeys || []).every(k => PREBOARD_LINK_KEYS.includes(k))
     default: return false
   }
 }
